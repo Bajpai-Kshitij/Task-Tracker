@@ -11,7 +11,7 @@ function feedSentence(rule) {
     ? `When done, it comes back to revise after ${joinAnd(rule.revise_after_days.map(String))} days.`
     : 'No revision.';
   const restart = rule.when_finished === 'restart' ? ' When the file is finished, it starts again from the top.' : '';
-  return `${n} item${n === 1 ? '' : 's'} ${when}. ${revise}${restart}`;
+  return `${n} item${n === 1 ? '' : 's'} at a time, ${when}. ${revise}${restart}`;
 }
 
 /** @returns {{section: string, lines: string[]}[]} */

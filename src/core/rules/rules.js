@@ -43,7 +43,7 @@ feeds:
   # Every .csv or .md file in feeds/ is a feed. "default" applies to all of them;
   # add a block named after a file to change just that file.
   default:
-    per_day: 1                # items added per day (0 = paused)
+    per_day: 1                # items open at a time; finishing one pulls the next (0 = paused)
     days: all                 # or a list, e.g. [Sat, Sun]
     revise_after_days: [1, 3, 7, 21]   # a done item comes back to revise; [] = never
     when_finished: stop       # or restart: begin the file again from the top

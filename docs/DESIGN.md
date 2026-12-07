@@ -8,14 +8,14 @@ Status: agreed design, ready to build.
 | Devices | One phone. No sync engine and no event log. |
 | Storage | **Plain files** (CSV and Markdown) are the source of truth. You can read and edit them by hand. |
 | Profiles | **Personal** and **Work** are fully separate: separate folders, tasks, habits and rules. |
-| Feeds | Drop a CSV (or a Markdown checklist) into `feeds/` and it starts feeding the day: the next item appears when the previous one is done. |
+| Feeds | Drop a CSV (or a Markdown checklist) into `feeds/` and it starts feeding the day: the next item appears as soon as the previous one is done. `per_day` = items open at a time. Old-style `name`/`completed` columns work too. |
 | Automation | No user scripts. All automatic logic lives in **one readable file per profile**, `rules.yaml`. |
 | Habits | N/A is marked on **specific days** (an excused skip). Every skip records a **reason**. |
 | Notes | Basic Obsidian-style Markdown notes (folders, files, paste a whole `.md` file). Revision notes move to Samsung Notes; the app can open Samsung Notes but not one specific note. |
 | Passwords | **Out of scope.** |
 | Importance | **Everything starts important**; you tap to lower it. |
 | Daily limit | **1-3-5 rule**: max 1 big, 3 medium and 5 small tasks. Capture asks only for size (one tap, default medium). |
-| Revision | **Spaced revision** for feed items: back after 1, 3, 7 and 21 days, then retired. Configurable per feed. |
+| Revision | **Spaced revision** for feed items: back after 1, 3, 7 and 21 days, then retired. Each round is counted from when the previous one was done. Revisions are ordinary tasks hidden until their `show_from` date. Configurable per feed. |
 | Work profile | Shows only when you switch to it by hand. |
 | Stack | Capacitor 6, React 18, Vite, Vitest, plain JS. Folder access uses the Android folder picker, as in Expense Tracker. |
 
@@ -70,10 +70,10 @@ The rules for these files:
 ### File formats
 | File | Columns (only `title` is required where shown) |
 |---|---|
-| `tasks.csv` | `id,title,important,urgent,due,size,source,created,postponed,notes` |
+| `tasks.csv` | `id,title,status,important,urgent,due,show_from,size,source,ref,created,postponed,notes`. `ref` says where a task came from, e.g. `study.csv#12`, `study.csv#12@2` (revision round 2), `recurring.csv#Gym`. |
 | `done.csv` | `id,title,source,created,done,outcome` (outcome: done / dropped) |
-| `recurring.csv` | `title,every,days,end,important,size` (e.g. `every=1` for daily, `days=Mon Wed Fri`) |
-| `reminders.csv` | `title,on,important` |
+| `recurring.csv` | `title,every,days,end,important,size,last_done`, optional `id` (e.g. `every=1` for daily, `days=Mon Wed Fri`) |
+| `reminders.csv` | `title,on,important,done`, optional `id` |
 | `feeds/*.csv` | `title` required. Optional: `notes`, `link`, `done`. The app fills in `done` with the date. |
 | `feeds/*.md` | Each `- [ ] item` line is one feed item. The app ticks it `- [x]` when done. |
 | `habits/habits.csv` | `id,name,days,profile_note` |

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
-import { loadRules, RULES_FILE } from '../../core/rules/rules.js';
+import { RULES_FILE } from '../../core/rules/rules.js';
 import { describeRules } from '../../core/rules/describe.js';
-import { prefs } from '../prefs.js';
+import { loadProfileRules } from '../profileRules.js';
 import { profileStore } from '../profileStore.js';
 
 const SOURCE = {
@@ -16,9 +16,7 @@ export function Rules({ folder, profile }) {
   const reload = useCallback(async () => {
     setError('');
     try {
-      const result = await loadRules(profileStore(folder, profile), prefs.lastGoodRules(profile));
-      if (result.errors.length === 0) prefs.setLastGoodRules(profile, result.rules);
-      setState(result);
+      setState(await loadProfileRules(profileStore(folder, profile), profile));
     } catch (e) {
       setError(e.message);
     }

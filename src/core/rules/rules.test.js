@@ -155,11 +155,11 @@ describe('describeRules', () => {
   const text = describeRules(rules).flatMap((s) => s.lines);
 
   it('explains each feed in plain words', () => {
-    expect(text).toContain('study.csv: 1 item every day. When done, it comes back to revise after 1, 3, 7 and 21 days.');
-    expect(text).toContain('java.md: 1 item on Sat and Sun. No revision.');
-    expect(text).toContain('revision.csv: 2 items every day. No revision. When the file is finished, it starts again from the top.');
+    expect(text).toContain('study.csv: 1 item at a time, every day. When done, it comes back to revise after 1, 3, 7 and 21 days.');
+    expect(text).toContain('java.md: 1 item at a time, on Sat and Sun. No revision.');
+    expect(text).toContain('revision.csv: 2 items at a time, every day. No revision. When the file is finished, it starts again from the top.');
     expect(text).toContain('old.csv: paused.');
-    expect(text).toContain('Any other file in feeds/: 1 item every day. When done, it comes back to revise after 1, 3, 7 and 21 days.');
+    expect(text).toContain('Any other file in feeds/: 1 item at a time, every day. When done, it comes back to revise after 1, 3, 7 and 21 days.');
   });
 
   it('explains the day, the matrix and habits', () => {
