@@ -65,7 +65,7 @@ TaskTracker/
 The rules for these files:
 - **Every file can be opened in any CSV or text editor.** The app re-reads files when it opens or resumes, so edits you make outside the app are picked up.
 - **CSV handling:** the app uses a real CSV parser, so quoted titles containing commas are fine. It keeps unknown columns as they are. When it writes, it writes to a temp file and renames it, so a half-written file can't corrupt data.
-- **Ids** are short random ids, such as `t-7kq2m`, never "max + 1".
+- **Ids** are short random ids, such as `t-7kq2m9xa`, never "max + 1".
 
 ### File formats
 | File | Columns (only `title` is required where shown) |
