@@ -193,19 +193,21 @@ src/
     recurring.js  reminders.js  dailyRun.js  weeklyRun.js
     habits/  mark.js score.js reasons.js stats.js
     notes/   tree.js
-    store/   port.js  fileStore.js  memoryStore.js  contract.suite.js
+    store/   port.js  tables.js  memoryStore.js  contract.suite.js
   native/  folderAccess.js (reuses Expense Tracker's folder picker)  notifications.js
   ui/      screens/ components/
 cli/index.js                 # node: daily-run | check-rules | stats   --root <folder>
+cli/nodeFileStore.js         # Store adapter on the local file system (Node)
 ```
-- `fileStore` and `memoryStore` both pass `contract.suite.js`, so a SQLite store could be added later without touching `core`.
+- Every adapter (`memoryStore`, `cli/nodeFileStore`, and the Android folder adapter in `native/`) passes `contract.suite.js`. A SQLite store could be added later without touching `core`.
 - `cli/` lets you run the same logic on a computer against a copy of the folder.
 
 ## 10. Build plan (TDD: failing test, then code)
 | # | Milestone |
 |---|---|
-| M0 | Scaffold from Expense Tracker configs, appId `com.bajpai.task.tracker`, folder picker |
-| M1 | `csv.js`, `markdown.js`, `localDate.js`, `fileStore` + contract suite |
+| M0 | Scaffold from Expense Tracker configs, appId `com.bajpai.task.tracker` |
+| M0b | Android folder adapter (folder picker, reusing Expense Tracker's native code), passing the contract suite |
+| M1 | `csv.js`, `markdown.js`, `localDate.js`, `ids.js`, store port + contract suite, memory and Node adapters |
 | M2 | `rules.yaml` load, validate and describe |
 | M3 | Feeds, recurring, reminders, `dailyRun` (idempotent, local dates); a test per bug in §1 |
 | M4 | Matrix and daily-limit planner; Today, Capture, Matrix screens; profiles |
