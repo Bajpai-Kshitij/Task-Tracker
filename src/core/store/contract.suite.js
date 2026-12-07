@@ -56,6 +56,19 @@ export function runStoreContract(name, makeStore) {
       await expect(store.remove('a.csv')).resolves.toBeUndefined();
     });
 
+    it('removes an empty folder', async () => {
+      await store.writeText('d/x.md', '');
+      await store.remove('d/x.md');
+      await store.remove('d');
+      expect(await store.list('')).toEqual([]);
+    });
+
+    it('refuses to remove a folder that still has files', async () => {
+      await store.writeText('d/x.md', 'keep');
+      await expect(store.remove('d')).rejects.toThrow(/not empty/);
+      expect(await store.readText('d/x.md')).toBe('keep');
+    });
+
     it('renames a file, creating the target folder', async () => {
       await store.writeText('notes/a.md', 'hi');
       await store.rename('notes/a.md', 'notes/old/b.md');

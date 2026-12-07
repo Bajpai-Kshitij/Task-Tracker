@@ -1,5 +1,5 @@
 // Store adapter on the local file system, for the CLI and tests.
-import { mkdir, readFile, readdir, rename, unlink, writeFile, access } from 'node:fs/promises';
+import { mkdir, readFile, readdir, rename, rmdir, unlink, writeFile, access } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { randomBytes } from 'node:crypto';
 import { checkPath } from '../src/core/store/port.js';
@@ -33,7 +33,15 @@ export function createNodeFileStore(root) {
     },
 
     async remove(path) {
-      try { await unlink(full(path)); } catch (e) { if (!missing(e)) throw e; }
+      const target = full(path);
+      try { await unlink(target); return; } catch (e) {
+        if (missing(e)) return;
+        if (e.code !== 'EISDIR' && e.code !== 'EPERM') throw e;
+      }
+      try { await rmdir(target); } catch (e) {
+        if (e.code === 'ENOTEMPTY' || e.code === 'EEXIST') throw new Error(`Folder not empty: "${path}"`);
+        throw e;
+      }
     },
 
     async rename(from, to) {

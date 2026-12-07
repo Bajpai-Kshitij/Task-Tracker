@@ -30,7 +30,9 @@ export function createMemoryStore() {
 
     async remove(path) {
       checkPath(path);
-      files.delete(path);
+      if (files.delete(path)) return;
+      // Folders are implicit here: an "empty folder" simply has no files.
+      if ([...files.keys()].some((p) => p.startsWith(`${path}/`))) throw new Error(`Folder not empty: "${path}"`);
     },
 
     async rename(from, to) {
