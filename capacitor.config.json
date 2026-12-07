@@ -1,0 +1,13 @@
+{
+  "appId": "com.bajpai.task.tracker",
+  "appName": "Task Tracker",
+  "webDir": "dist",
+  "loggingBehavior": "none",
+  "server": {
+    "androidScheme": "https"
+  },
+  "android": {
+    "webContentsDebuggingEnabled": false,
+    "loggingBehavior": "none"
+  }
+}
