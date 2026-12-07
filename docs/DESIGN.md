@@ -193,8 +193,9 @@ src/
     recurring.js  reminders.js  dailyRun.js  weeklyRun.js
     habits/  mark.js score.js reasons.js stats.js
     notes/   tree.js
-    store/   port.js  tables.js  memoryStore.js  contract.suite.js
-  native/  folderAccess.js (reuses Expense Tracker's folder picker)  notifications.js
+    store/   port.js  tables.js  memoryStore.js  subStore.js  contract.suite.js
+  native/  taskFolder.js  folderStore.js  selfCheck.js  notifications.js
+           (android/.../TaskFolderPlugin.java: folder picker + nested paths)
   ui/      screens/ components/
 cli/index.js                 # node: daily-run | check-rules | stats   --root <folder>
 cli/nodeFileStore.js         # Store adapter on the local file system (Node)
@@ -214,5 +215,6 @@ cli/nodeFileStore.js         # Store adapter on the local file system (Node)
 | M5 | Habits: grid, reasons, scores, stats |
 | M6 | Notes: tree, viewer/editor, paste/import, search |
 | M7 | Review screen, notifications, focus timer, one-time import from the Obsidian files |
+| M8 | New app icon (logo) to replace the Capacitor default |
 
 Test fixtures use invented titles and dates only.

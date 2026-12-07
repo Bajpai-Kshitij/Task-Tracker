@@ -1,0 +1,172 @@
+import { describe, it, expect } from 'vitest';
+import { createMemoryStore } from '../store/memoryStore.js';
+import { parseRules, loadRules, feedRule, DEFAULT_RULES, DEFAULT_RULES_YAML, RULES_FILE } from './rules.js';
+import { describeRules } from './describe.js';
+
+const errorsOf = (text) => parseRules(text).errors;
+
+describe('parseRules: defaults and merging', () => {
+  it('the default file parses to the default rules with no errors', () => {
+    expect(parseRules(DEFAULT_RULES_YAML)).toEqual({ rules: DEFAULT_RULES, errors: [] });
+  });
+
+  it('an empty or comment-only file means all defaults', () => {
+    expect(parseRules('')).toEqual({ rules: DEFAULT_RULES, errors: [] });
+    expect(parseRules('# nothing yet\n')).toEqual({ rules: DEFAULT_RULES, errors: [] });
+  });
+
+  it('fills anything you leave out from the defaults', () => {
+    const { rules, errors } = parseRules('day:\n  limit: { big: 2 }\n');
+    expect(errors).toEqual([]);
+    expect(rules.day.limit).toEqual({ big: 2, medium: 3, small: 5 });
+    expect(rules.day.starts_at).toBe(DEFAULT_RULES.day.starts_at);
+    expect(rules.habits).toEqual(DEFAULT_RULES.habits);
+  });
+
+  it('accepts an unquoted time', () => {
+    expect(parseRules('day:\n  starts_at: 04:30\n').rules.day.starts_at).toBe('04:30');
+  });
+
+  it('replaces lists instead of merging them', () => {
+    const { rules } = parseRules('habits:\n  missed_reasons: [Scrolling]\n');
+    expect(rules.habits.missed_reasons).toEqual(['Scrolling']);
+  });
+});
+
+describe('feedRule', () => {
+  const { rules } = parseRules([
+    'feeds:',
+    '  default: { per_day: 1, revise_after_days: [2, 5] }',
+    '  java.md: { days: [Sat, Sun] }',
+    '  revision.csv: { per_day: 2, revise_after_days: [], when_finished: restart }',
+  ].join('\n'));
+
+  it('combines the default with the file’s own settings', () => {
+    expect(feedRule(rules, 'java.md')).toEqual({
+      per_day: 1, days: ['Sat', 'Sun'], revise_after_days: [2, 5], when_finished: 'stop', important: true,
+    });
+    expect(feedRule(rules, 'revision.csv')).toMatchObject({ per_day: 2, revise_after_days: [], when_finished: 'restart' });
+  });
+
+  it('uses the default for a file dropped in without a rule', () => {
+    expect(feedRule(rules, 'new.csv')).toEqual({
+      per_day: 1, days: 'all', revise_after_days: [2, 5], when_finished: 'stop', important: true,
+    });
+  });
+});
+
+describe('parseRules: mistakes are reported with line numbers', () => {
+  it('names an unknown key and suggests the close one', () => {
+    expect(errorsOf('day:\n  start_at: "04:00"\n')).toEqual([
+      { line: 2, message: 'Unknown setting "day.start_at". Did you mean "starts_at"?' },
+    ]);
+  });
+
+  it('reports YAML syntax errors with their line', () => {
+    const [err] = errorsOf('day:\n  limit: { big: 1\nweek:\n');
+    expect(err.line).toBeGreaterThanOrEqual(2);
+    expect(err.message).toMatch(/YAML/);
+  });
+
+  it('checks weekday names inside a feed', () => {
+    expect(errorsOf('feeds:\n  java.md:\n    days: [Sat, Sunday]\n')).toEqual([
+      { line: 3, message: 'feeds.java.md.days: "Sunday" is not a weekday (use Mon, Tue, Wed, Thu, Fri, Sat, Sun)' },
+    ]);
+  });
+
+  it('checks times, sizes, counts and booleans', () => {
+    const text = [
+      'day:',
+      '  starts_at: "4am"',
+      '  limit: { big: -1 }',
+      'size:',
+      '  default: huge',
+      'importance:',
+      '  default: maybe',
+    ].join('\n');
+    expect(errorsOf(text).map((e) => [e.line, e.message])).toEqual([
+      [2, 'day.starts_at: "4am" is not a time (use HH:MM, e.g. "04:00")'],
+      [3, 'day.limit.big: must be a whole number 0 or more'],
+      [5, 'size.default: must be one of small, medium, big'],
+      [7, 'importance.default: must be true or false'],
+    ]);
+  });
+
+  it('requires revision days to be increasing positive numbers', () => {
+    expect(errorsOf('feeds:\n  default:\n    revise_after_days: [3, 1]\n')[0]).toEqual({
+      line: 3, message: 'feeds.default.revise_after_days: must be increasing whole numbers above 0, e.g. [1, 3, 7, 21]',
+    });
+  });
+
+  it('only allows .csv and .md file names under feeds', () => {
+    expect(errorsOf('feeds:\n  study.txt: { per_day: 1 }\n')[0].message)
+      .toBe('feeds.study.txt: feed names must be a .csv or .md file in feeds/');
+  });
+
+  it('does not allow a reason to be both excused and missed', () => {
+    expect(errorsOf('habits:\n  excused_reasons: [Tired]\n  missed_reasons: [Tired, Games]\n')).toEqual([
+      { line: 3, message: 'habits.missed_reasons: "Tired" is also an excused reason' },
+    ]);
+  });
+});
+
+describe('loadRules', () => {
+  it('creates rules.yaml with the defaults when it is missing', async () => {
+    const store = createMemoryStore();
+    const result = await loadRules(store);
+    expect(result).toEqual({ rules: DEFAULT_RULES, errors: [], source: 'default' });
+    expect(await store.readText(RULES_FILE)).toBe(DEFAULT_RULES_YAML);
+  });
+
+  it('reads the file when it is valid', async () => {
+    const store = createMemoryStore();
+    await store.writeText(RULES_FILE, 'day:\n  urgent_within_days: 5\n');
+    const result = await loadRules(store);
+    expect(result.source).toBe('file');
+    expect(result.rules.day.urgent_within_days).toBe(5);
+  });
+
+  it('keeps the last good rules when the file has mistakes, and leaves the file alone', async () => {
+    const store = createMemoryStore();
+    const lastGood = parseRules('day:\n  urgent_within_days: 5\n').rules;
+    await store.writeText(RULES_FILE, 'day:\n  urgent_within_days: soon\n');
+    const result = await loadRules(store, lastGood);
+    expect(result.source).toBe('last-good');
+    expect(result.rules).toEqual(lastGood);
+    expect(result.errors[0].line).toBe(2);
+    expect(await store.readText(RULES_FILE)).toBe('day:\n  urgent_within_days: soon\n');
+  });
+
+  it('falls back to defaults when there is no last good version', async () => {
+    const store = createMemoryStore();
+    await store.writeText(RULES_FILE, 'day: [\n');
+    expect((await loadRules(store)).source).toBe('default');
+  });
+});
+
+describe('describeRules', () => {
+  const { rules } = parseRules([
+    'feeds:',
+    '  study.csv: { per_day: 1 }',
+    '  java.md: { days: [Sat, Sun], revise_after_days: [] }',
+    '  revision.csv: { per_day: 2, revise_after_days: [], when_finished: restart }',
+    '  old.csv: { per_day: 0 }',
+  ].join('\n'));
+  const text = describeRules(rules).flatMap((s) => s.lines);
+
+  it('explains each feed in plain words', () => {
+    expect(text).toContain('study.csv: 1 item every day. When done, it comes back to revise after 1, 3, 7 and 21 days.');
+    expect(text).toContain('java.md: 1 item on Sat and Sun. No revision.');
+    expect(text).toContain('revision.csv: 2 items every day. No revision. When the file is finished, it starts again from the top.');
+    expect(text).toContain('old.csv: paused.');
+    expect(text).toContain('Any other file in feeds/: 1 item every day. When done, it comes back to revise after 1, 3, 7 and 21 days.');
+  });
+
+  it('explains the day, the matrix and habits', () => {
+    expect(text).toContain('A day starts at 04:00; anything earlier counts as the day before.');
+    expect(text).toContain('Today holds at most 1 big, 3 medium and 5 small tasks.');
+    expect(text).toContain('A task is urgent when it is overdue or due within 2 days.');
+    expect(text).toContain('New tasks start as important; tap to lower.');
+    expect(text).toContain('Excused, shown as N/A and not counted: Travelling, Office overwork, Unwell or tired, Home came up.');
+  });
+});

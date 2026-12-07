@@ -1,0 +1,67 @@
+// Plain-word version of rules.yaml for the Rules screen.
+import { feedRule } from './rules.js';
+
+const joinAnd = (items) => (items.length < 2 ? items.join('') : `${items.slice(0, -1).join(', ')} and ${items.at(-1)}`);
+
+function feedSentence(rule) {
+  if (rule.per_day === 0) return 'paused.';
+  const n = rule.per_day;
+  const when = rule.days === 'all' ? 'every day' : `on ${joinAnd(rule.days)}`;
+  const revise = rule.revise_after_days.length
+    ? `When done, it comes back to revise after ${joinAnd(rule.revise_after_days.map(String))} days.`
+    : 'No revision.';
+  const restart = rule.when_finished === 'restart' ? ' When the file is finished, it starts again from the top.' : '';
+  return `${n} item${n === 1 ? '' : 's'} ${when}. ${revise}${restart}`;
+}
+
+/** @returns {{section: string, lines: string[]}[]} */
+export function describeRules(rules) {
+  const { day, importance, size, automatic: auto, habits, week } = rules;
+  const named = Object.keys(rules.feeds).filter((k) => k !== 'default');
+  return [
+    {
+      section: 'Day',
+      lines: [
+        `A day starts at ${day.starts_at}; anything earlier counts as the day before.`,
+        `Today holds at most ${day.limit.big} big, ${day.limit.medium} medium and ${day.limit.small} small tasks.`,
+      ],
+    },
+    {
+      section: 'Matrix',
+      lines: [
+        `A task is urgent when it is overdue or due within ${day.urgent_within_days} days.`,
+        importance.default ? 'New tasks start as important; tap to lower.' : 'New tasks start as not important; tap to raise.',
+        `New tasks are ${size.default} unless you pick another size.`,
+      ],
+    },
+    {
+      section: 'Feeds',
+      lines: [
+        ...named.map((name) => `${name}: ${feedSentence(feedRule(rules, name))}`),
+        `Any other file in feeds/: ${feedSentence(rules.feeds.default)}`,
+      ],
+    },
+    {
+      section: 'Automatic',
+      lines: [
+        auto.carry_over_unfinished ? 'Unfinished tasks carry over to the next day.' : 'Unfinished tasks go back to the backlog at the end of the day.',
+        `After ${auto.ask_after_postponed} postpones, you are asked to split, schedule or drop the task.`,
+        auto.pause_not_important_after_days > 0
+          ? `Tasks that are neither important nor urgent are paused after ${auto.pause_not_important_after_days} days.`
+          : 'Tasks are never paused automatically.',
+      ],
+    },
+    {
+      section: 'Habits',
+      lines: [
+        `At ${habits.ask_reasons_at} you are asked about habits not marked yet today.`,
+        `Excused, shown as N/A and not counted: ${habits.excused_reasons.join(', ')}.`,
+        `Missed, counted against you: ${habits.missed_reasons.join(', ')}.`,
+      ],
+    },
+    {
+      section: 'Week',
+      lines: [`Weeks start on ${week.starts_on}. Weekly review on ${week.review_on}.`],
+    },
+  ];
+}

@@ -1,61 +1,39 @@
 import { useState } from 'react';
-import { TaskFolder } from '../native/taskFolder.js';
-import { createFolderStore } from '../native/folderStore.js';
-import { selfCheck } from '../native/selfCheck.js';
+import { prefs } from './prefs.js';
+import { PROFILES } from './profileStore.js';
+import { Rules } from './screens/Rules.jsx';
+import { Settings } from './screens/Settings.jsx';
+import './app.css';
 
-const KEY = 'taskTracker.folder';
-
-function loadFolder() {
-  try { return JSON.parse(localStorage.getItem(KEY)) || null; } catch { return null; }
-}
+const TABS = ['Rules', 'Settings'];
+const label = (p) => p[0].toUpperCase() + p.slice(1);
 
 export function App() {
-  const [folder, setFolder] = useState(loadFolder);
-  const [results, setResults] = useState(null);
-  const [error, setError] = useState('');
-  const [busy, setBusy] = useState(false);
+  const [folder, setFolder] = useState(prefs.folder);
+  const [profile, setProfile] = useState(prefs.profile);
+  const [tab, setTab] = useState(folder ? 'Rules' : 'Settings');
 
-  async function choose() {
-    setError('');
-    try {
-      const picked = await TaskFolder.pickFolder();
-      localStorage.setItem(KEY, JSON.stringify(picked));
-      setFolder(picked);
-      setResults(null);
-    } catch (e) {
-      if (e.code !== 'CANCELLED') setError(e.message);
-    }
-  }
-
-  async function check() {
-    setError('');
-    setBusy(true);
-    try {
-      const access = await TaskFolder.checkFolder({ uri: folder.uri });
-      if (!access.ok) throw new Error('No read/write access to this folder. Choose it again.');
-      setResults(await selfCheck(createFolderStore(TaskFolder, folder.uri)));
-    } catch (e) {
-      setError(e.message);
-    } finally {
-      setBusy(false);
-    }
-  }
+  const chooseProfile = (p) => { prefs.setProfile(p); setProfile(p); };
+  const chooseFolder = (f) => { prefs.setFolder(f); setFolder(f); };
 
   return (
-    <main style={{ fontFamily: 'system-ui, sans-serif', padding: 16, paddingTop: 'max(16px, env(safe-area-inset-top))' }}>
-      <h1>Task Tracker</h1>
-      <h2>Folder</h2>
-      <p>{folder ? folder.name : 'No folder chosen'}</p>
-      <button onClick={choose}>{folder ? 'Change folder' : 'Choose folder'}</button>{' '}
-      {folder && <button onClick={check} disabled={busy}>{busy ? 'Checking…' : 'Check folder'}</button>}
-      {error && <p style={{ color: '#b00020' }}>{error}</p>}
-      {results && (
-        <ul>
-          {results.map((r) => (
-            <li key={r.step}>{r.ok ? '✓' : '✗'} {r.step}{r.error ? ` — ${r.error}` : ''}</li>
+    <main>
+      <header>
+        <div className="segmented">
+          {PROFILES.map((p) => (
+            <button key={p} className={p === profile ? 'on' : ''} onClick={() => chooseProfile(p)}>{label(p)}</button>
           ))}
-        </ul>
-      )}
+        </div>
+        <nav>
+          {TABS.map((t) => (
+            <button key={t} className={t === tab ? 'on' : ''} onClick={() => setTab(t)}>{t}</button>
+          ))}
+        </nav>
+      </header>
+      {tab === 'Settings' && <Settings folder={folder} onFolder={chooseFolder} />}
+      {tab === 'Rules' && (folder
+        ? <Rules key={profile} folder={folder} profile={profile} />
+        : <p>Choose a folder in Settings first.</p>)}
     </main>
   );
 }
