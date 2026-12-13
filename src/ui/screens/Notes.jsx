@@ -1,12 +1,22 @@
-import { useCallback, useEffect, useState } from 'react';
-import { createNote, deleteEntry, findByTitle, listTree, moveNote, readNote, saveNote, searchNotes } from '../../core/notes/notes.js';
+// Notes, shared by all profiles: TaskTracker/notes/ (Personal/ and Work/
+// hold profile notes). Markdown and CSV open here; other files open in
+// their own apps.
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { createFolder, createNote, deleteEntry, deleteFolder, fileKind, findByTitle, listTree, moveNote, readNote, saveNote, searchNotes } from '../../core/notes/notes.js';
 import { setChecked } from '../../core/markdown.js';
+import { parseCsv } from '../../core/csv.js';
 import { TaskFolder } from '../../native/taskFolder.js';
+import { createFolderStore } from '../../native/folderStore.js';
 import { MarkdownView } from '../components/MarkdownView.jsx';
+import { NoteEditor } from '../components/NoteEditor.jsx';
+import { BackIcon, CheckIcon, CloseIcon, EditIcon, FileIcon, FolderIcon, ImportIcon, MoreIcon, NotesIcon, PasteIcon, PdfIcon, PlusIcon, SearchIcon, TableIcon } from '../icons.jsx';
 
 const SAMSUNG_NOTES = 'com.samsung.android.app.notes';
 const parentOf = (p) => (p.includes('/') ? p.slice(0, p.lastIndexOf('/')) : '');
-const findFolder = (tree, path) => {
+const baseName = (p) => p.split('/').pop().replace(/\.md$/i, '');
+const KIND_ICON = { note: NotesIcon, table: TableIcon, pdf: PdfIcon, sheet: TableIcon, text: FileIcon, other: FileIcon };
+
+function findFolder(tree, path) {
   if (!path) return tree;
   for (const seg of path.split('/')) {
     const next = tree.find((n) => n.isDir && n.name === seg);
@@ -14,134 +24,208 @@ const findFolder = (tree, path) => {
     tree = next.children;
   }
   return tree;
-};
+}
 
-export function Notes({ data, error: loadError }) {
+function CsvView({ text }) {
+  let table;
+  try { table = parseCsv(text); } catch (e) { return <p className="error">{e.message}</p>; }
+  return (
+    <div className="scroll">
+      <table className="csv">
+        <thead><tr>{table.header.map((h, i) => <th key={i}>{h}</th>)}</tr></thead>
+        <tbody>{table.rows.map((r, i) => <tr key={i}>{table.header.map((h, j) => <td key={j}>{r[h]}</td>)}</tr>)}</tbody>
+      </table>
+    </div>
+  );
+}
+
+function Prompt({ title, fields, onSave, onClose }) {
+  const [values, setValues] = useState(Object.fromEntries(fields.map((f) => [f.key, f.value ?? ''])));
+  return (
+    <div className="sheet">
+      <h3>{title}</h3>
+      {fields.map((f) => (f.multiline
+        ? <textarea key={f.key} rows={10} placeholder={f.placeholder} value={values[f.key]} onChange={(e) => setValues({ ...values, [f.key]: e.target.value })} />
+        : <input key={f.key} autoFocus={f.autoFocus} placeholder={f.placeholder} value={values[f.key]} onChange={(e) => setValues({ ...values, [f.key]: e.target.value })} />))}
+      <div className="chips end">
+        <button onClick={onClose}>Cancel</button>
+        <button className="primary" onClick={() => onSave(values)}>Save</button>
+      </div>
+    </div>
+  );
+}
+
+export function Notes({ folder: root }) {
+  const store = useMemo(() => createFolderStore(TaskFolder, root.uri), [root.uri]);
   const [tree, setTree] = useState(null);
-  const [folder, setFolder] = useState('');
-  const [note, setNote] = useState(null); // {path, text}
-  const [editing, setEditing] = useState(null);
-  const [form, setForm] = useState(null); // {kind: 'new'|'folder'|'paste'|'move', ...}
+  const [dir, setDir] = useState('');
+  const [open, setOpen] = useState(null); // {path, kind, text}
+  const [draft, setDraft] = useState(null); // text while editing
+  const [searching, setSearching] = useState(false);
   const [query, setQuery] = useState('');
-  const [results, setResults] = useState(null);
+  const [results, setResults] = useState([]);
+  const [menu, setMenu] = useState(false);
+  const [noteMenu, setNoteMenu] = useState(false);
+  const [prompt, setPrompt] = useState(null);
   const [error, setError] = useState('');
-  const store = data?.store;
+  const [toast, setToast] = useState('');
 
   const reload = useCallback(async () => {
-    if (!store) return;
     try { setTree(await listTree(store)); } catch (e) { setError(e.message); }
   }, [store]);
   useEffect(() => { reload(); }, [reload]);
 
   const run = async (fn) => {
-    try { const r = await fn(); setError(''); await reload(); return r ?? true; } catch (e) { setError(e.message); return false; }
-  };
-  const open = async (path) => {
-    const text = await readNote(store, path);
-    if (text === null) { setError(`Note not found: ${path}`); return; }
-    setNote({ path, text }); setEditing(null); setResults(null); setFolder(parentOf(path));
+    try { const r = await fn(); setError(''); await reload(); return r ?? true; } catch (e) {
+      if (e.code !== 'CANCELLED') setError(e.message);
+      return false;
+    }
   };
 
-  if (!store || !tree) return loadError ? <p className="error">{loadError}</p> : <p>Loading…</p>;
+  const openFile = async (node, edit = false) => {
+    const kind = node.kind ?? fileKind(node.path);
+    if (!['note', 'table', 'text'].includes(kind)) {
+      await run(() => TaskFolder.openFile({ uri: root.uri, path: `notes/${node.path}` }));
+      return;
+    }
+    const text = await readNote(store, node.path);
+    if (text === null) { setError(`Not found: ${node.path}`); return; }
+    setOpen({ path: node.path, kind, text });
+    setDraft(edit ? text : null);
+    setSearching(false);
+    setDir(parentOf(node.path));
+  };
 
-  const toolbar = (
-    <div className="chips">
-      <button onClick={() => setForm({ kind: 'new', name: '' })}>New note</button>
-      <button onClick={() => setForm({ kind: 'folder', name: '', first: '' })}>New folder</button>
-      <button onClick={() => setForm({ kind: 'paste', name: '', text: '' })}>Paste a file</button>
-      <button onClick={() => run(async () => {
-        try {
-          const file = await TaskFolder.pickTextFile();
-          const path = await createNote(store, folder, file.name, file.text);
-          await open(path);
-        } catch (e) { if (e.code !== 'CANCELLED') throw e; }
-      })}>Import .md</button>
-      <button onClick={() => run(() => TaskFolder.openApp({ package: SAMSUNG_NOTES }))}>Samsung Notes</button>
-    </div>
-  );
+  const toggleSearch = () => { setSearching(!searching); setQuery(''); setResults([]); };
+  const search = async (q) => { setQuery(q); setResults(q.trim() ? await searchNotes(store, q) : []); };
+  const saveDraft = async () => {
+    if (await run(() => saveNote(store, open.path, draft))) { setOpen({ ...open, text: draft }); setDraft(null); }
+  };
 
-  const forms = form && (
-    <div className="dialog">
-      {form.kind === 'folder' && <input placeholder="Folder name" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />}
-      {form.kind !== 'move' && <input placeholder={form.kind === 'folder' ? 'First note name' : 'Note name'} value={form.kind === 'folder' ? form.first : form.name}
-        onChange={(e) => setForm({ ...form, [form.kind === 'folder' ? 'first' : 'name']: e.target.value })} />}
-      {form.kind === 'move' && <input value={form.to} onChange={(e) => setForm({ ...form, to: e.target.value })} />}
-      {form.kind === 'paste' && <textarea rows={8} placeholder="Paste the whole .md file here" value={form.text} onChange={(e) => setForm({ ...form, text: e.target.value })} />}
-      <p className="muted">{form.kind === 'move' ? 'New name, or folder/name to move it.' : `In: notes/${folder}`}</p>
-      <div className="chips">
-        <button className="primary" onClick={async () => {
-          let path;
-          if (form.kind === 'move') path = await run(() => moveNote(store, note.path, form.to));
-          else if (form.kind === 'folder') path = await run(() => createNote(store, folder ? `${folder}/${form.name.trim()}` : form.name.trim(), form.first || 'Untitled', ''));
-          else path = await run(() => createNote(store, folder, form.name, form.kind === 'paste' ? form.text : ''));
-          if (path) { setForm(null); await open(path); if (form.kind === 'new') setEditing(''); }
-        }}>Save</button>
-        <button onClick={() => setForm(null)}>Cancel</button>
-      </div>
-    </div>
-  );
+  if (!tree) return error ? <p className="error">{error}</p> : <p className="empty">Loading…</p>;
 
-  if (note) {
+  // ---------------------------------------------------------- one file open
+  if (open) {
     return (
-      <section>
-        {(error || loadError) && <p className="error">{error || loadError}</p>}
-        <div className="chips">
-          <button onClick={() => { setNote(null); setEditing(null); }}>← {folder || 'notes'}</button>
-          {editing === null
-            ? <button onClick={() => setEditing(note.text)}>Edit</button>
-            : <button className="primary" onClick={async () => { if (await run(() => saveNote(store, note.path, editing))) { setNote({ ...note, text: editing }); setEditing(null); } }}>Save</button>}
-          {editing !== null && <button onClick={() => setEditing(null)}>Cancel</button>}
-          <button onClick={() => setForm({ kind: 'move', to: note.path.replace(/\.md$/, '') })}>Rename / move</button>
-          <button className="danger" onClick={async () => { if (window.confirm(`Delete ${note.path}?`) && await run(() => deleteEntry(store, note.path))) setNote(null); }}>Delete</button>
+      <section className="note-page">
+        <div className="note-bar">
+          <button className="icon-btn" aria-label="Back" onClick={async () => { if (draft !== null && draft !== open.text) await saveDraft(); setOpen(null); setDraft(null); }}><BackIcon /></button>
+          <h2 className="grow ellipsis">{baseName(open.path)}</h2>
+          {draft === null
+            ? <button className="icon-btn" aria-label="Edit" onClick={() => setDraft(open.text)}><EditIcon /></button>
+            : <button className="icon-btn accent" aria-label="Save" onClick={saveDraft}><CheckIcon /></button>}
+          <button className="icon-btn" aria-label="More" onClick={() => setNoteMenu(!noteMenu)}><MoreIcon /></button>
         </div>
-        {forms}
-        <h2>{note.path.split('/').pop().replace(/\.md$/, '')}</h2>
-        {editing !== null
-          ? <textarea className="editor" value={editing} onChange={(e) => setEditing(e.target.value)} />
-          : <MarkdownView text={note.text}
+        {noteMenu && (
+          <div className="popover">
+            <button onClick={() => { setNoteMenu(false); setPrompt({ kind: 'move' }); }}>Rename or move</button>
+            <button className="danger" onClick={async () => {
+              setNoteMenu(false);
+              if (window.confirm(`Delete "${baseName(open.path)}"?`) && await run(() => deleteEntry(store, open.path))) setOpen(null);
+            }}>Delete</button>
+          </div>
+        )}
+        {error && <p className="banner error">{error}</p>}
+        {prompt?.kind === 'move' && (
+          <Prompt title="Rename or move" fields={[{ key: 'to', value: open.path.replace(/\.md$/i, ''), autoFocus: true }]} onClose={() => setPrompt(null)}
+            onSave={async ({ to }) => { const p = await run(() => moveNote(store, open.path, to)); if (p) { setPrompt(null); setOpen({ ...open, path: p }); } }} />
+        )}
+        {draft !== null ? (
+          <NoteEditor initial={draft} onChange={setDraft} autoFocus />
+        ) : open.kind === 'table' ? <CsvView text={open.text} />
+          : open.kind === 'text' ? <pre className="plain">{open.text}</pre>
+          : (
+            <MarkdownView text={open.text}
               onToggle={async (line, checked) => {
-                const text = setChecked(note.text, line, checked);
-                if (await run(() => saveNote(store, note.path, text))) setNote({ ...note, text });
+                const text = setChecked(open.text, line, checked);
+                if (await run(() => saveNote(store, open.path, text))) setOpen({ ...open, text });
               }}
-              onWiki={(target) => { const path = findByTitle(tree, target); if (path) open(path); else setError(`No note called "${target}"`); }} />}
+              onWiki={(target) => { const p = findByTitle(tree, target); if (p) openFile({ path: p, kind: 'note' }); else setError(`No note called "${target}"`); }} />
+          )}
       </section>
     );
   }
 
-  const here = findFolder(tree, folder);
+  // ---------------------------------------------------------- folder view
+  const here = findFolder(tree, dir);
+  const crumbs = dir ? dir.split('/') : [];
+  const target = `notes${dir ? `/${dir}` : ''}`;
+
   return (
     <section>
-      {(error || loadError) && <p className="error">{error || loadError}</p>}
-      <input className="search" placeholder="Search notes" value={query}
-        onChange={async (e) => { setQuery(e.target.value); setResults(e.target.value.trim() ? await searchNotes(store, e.target.value) : null); }} />
-      {results ? (
+      <div className="notes-head">
+        <div className="crumbs grow">
+          <button className={crumbs.length ? 'link' : 'here'} onClick={() => setDir('')}>Notes</button>
+          {crumbs.map((c, i) => (
+            <span key={i}> / <button className={i === crumbs.length - 1 ? 'here' : 'link'} onClick={() => setDir(crumbs.slice(0, i + 1).join('/'))}>{c}</button></span>
+          ))}
+        </div>
+        <button className={`icon-btn ${searching ? 'accent' : ''}`} aria-label={searching ? 'Close search' : 'Search'} onClick={toggleSearch}>
+          {searching ? <CloseIcon /> : <SearchIcon />}
+        </button>
+      </div>
+      {searching && <input className="search-box" autoFocus placeholder="Search notes" value={query} onChange={(e) => search(e.target.value)} />}
+      {error && <p className="banner error">{error}</p>}
+      {toast && <p className="banner" onClick={() => setToast('')}>{toast}</p>}
+
+      {searching ? (
         <ul className="list">
-          {results.length === 0 && <li className="muted">No matches.</li>}
+          {query.trim() && results.length === 0 && <li className="muted">No matches.</li>}
           {results.map((r) => (
-            <li key={r.path} onClick={() => open(r.path)}>
-              <b>{r.path.replace(/\.md$/, '')}</b>
-              {r.lines.map((l) => <div key={l.line} className="muted">{l.line + 1}: {l.text}</div>)}
+            <li key={r.path} onClick={() => openFile({ path: r.path, kind: fileKind(r.path) })}>
+              <div className="row-title">{r.path.replace(/\.md$/i, '')}</div>
+              {r.lines.map((l) => <div key={l.line} className="muted small ellipsis">{l.text}</div>)}
             </li>
           ))}
         </ul>
       ) : (
-        <>
-          {toolbar}
-          {forms}
-          <p className="muted">notes/{folder}</p>
-          <ul className="list">
-            {folder && <li onClick={() => setFolder(parentOf(folder))}>📁 ..</li>}
-            {here.map((n) => (
-              <li key={n.path} onClick={() => (n.isDir ? setFolder(n.path) : open(n.path))}>{n.isDir ? '📁' : '📄'} {n.name}</li>
-            ))}
-            {here.length === 0 && (
-              <li className="muted" onClick={() => folder && run(() => deleteEntry(store, folder)).then((ok) => ok && setFolder(parentOf(folder)))}>
-                Empty.{folder ? ' Tap to delete this folder.' : ' Create a note, paste or import one.'}
+        <ul className="list">
+          {dir && <li onClick={() => setDir(parentOf(dir))}><span className="row-icon"><BackIcon /></span><span>Back</span></li>}
+          {here.map((n) => {
+            const Icon = n.isDir ? FolderIcon : KIND_ICON[n.kind] ?? FileIcon;
+            return (
+              <li key={n.path} onClick={() => (n.isDir ? setDir(n.path) : openFile(n))}>
+                <span className={`row-icon ${n.isDir ? 'folder' : n.kind}`}><Icon /></span>
+                <span className="grow ellipsis">{n.name}</span>
+                {n.isDir && <span className="muted small">{n.children.length}</span>}
               </li>
-            )}
-          </ul>
+            );
+          })}
+          {here.length === 0 && (
+            <li className="muted empty-row">
+              Empty folder.{dir && <button className="link danger" onClick={async (e) => { e.stopPropagation(); if (await run(() => deleteFolder(store, dir))) setDir(parentOf(dir)); }}>Delete folder</button>}
+            </li>
+          )}
+        </ul>
+      )}
+
+      {menu && (
+        <>
+          <div className="scrim show" onClick={() => setMenu(false)} />
+          <div className="fab-menu">
+            <button onClick={() => { setMenu(false); setPrompt({ kind: 'note' }); }}><NotesIcon />New note</button>
+            <button onClick={() => { setMenu(false); setPrompt({ kind: 'folder' }); }}><FolderIcon />New folder</button>
+            <button onClick={async () => { setMenu(false); const r = await run(() => TaskFolder.importFiles({ uri: root.uri, folder: target })); if (r?.names) setToast(`Imported ${r.names.join(', ')}`); }}><ImportIcon />Import a file</button>
+            <button onClick={async () => { setMenu(false); const r = await run(() => TaskFolder.importFolder({ uri: root.uri, folder: target })); if (r?.name) setToast(`Imported folder ${r.name} (${r.count} files)`); }}><FolderIcon />Import a folder</button>
+            <button onClick={() => { setMenu(false); setPrompt({ kind: 'paste' }); }}><PasteIcon />Paste</button>
+            <button onClick={() => { setMenu(false); run(() => TaskFolder.openApp({ package: SAMSUNG_NOTES })); }}><NotesIcon />Samsung Notes</button>
+          </div>
         </>
       )}
+      {prompt?.kind === 'note' && (
+        <Prompt title="New note" fields={[{ key: 'name', placeholder: 'Title', autoFocus: true }]} onClose={() => setPrompt(null)}
+          onSave={async ({ name }) => { const p = await run(() => createNote(store, dir, name || 'Untitled', '')); if (p) { setPrompt(null); openFile({ path: p, kind: 'note' }, true); } }} />
+      )}
+      {prompt?.kind === 'folder' && (
+        <Prompt title="New folder" fields={[{ key: 'name', placeholder: 'Folder name', autoFocus: true }]} onClose={() => setPrompt(null)}
+          onSave={async ({ name }) => { const p = await run(() => createFolder(store, dir, name)); if (p) { setPrompt(null); setDir(p); } }} />
+      )}
+      {prompt?.kind === 'paste' && (
+        <Prompt title="Paste" onClose={() => setPrompt(null)}
+          fields={[{ key: 'name', placeholder: 'File name (e.g. list.md, data.csv)', autoFocus: true }, { key: 'text', placeholder: 'Paste the whole file here', multiline: true }]}
+          onSave={async ({ name, text }) => { const p = await run(() => createNote(store, dir, name || 'Pasted', text, { keepExtension: true })); if (p) { setPrompt(null); openFile({ path: p, kind: fileKind(p) }); } }} />
+      )}
+      {!menu && !prompt && <button className="fab" aria-label="New" onClick={() => setMenu(true)}><PlusIcon /></button>}
     </section>
   );
 }

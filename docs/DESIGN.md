@@ -7,11 +7,12 @@ Status: agreed design, ready to build.
 |---|---|
 | Devices | One phone. No sync engine and no event log. |
 | Storage | **Plain files** (CSV and Markdown) are the source of truth. You can read and edit them by hand. |
-| Profiles | **Personal** and **Work** are fully separate: separate folders, tasks, habits and rules. |
+| Profiles | **Personal** and **Work** are fully separate: separate folders, tasks, habits and rules (notes are shared, see below). |
+| Navigation | Top bar: menu (left) → Today (default), Habits, Notes, Review; profile circle (right) → switch profile, Settings, Rules. Today has a List view and a Matrix view (long-press and drag between boxes). |
 | Feeds | Drop a CSV (or a Markdown checklist) into `feeds/` and it starts feeding the day: the next item appears as soon as the previous one is done. `per_day` = items open at a time. Old-style `name`/`completed` columns work too. |
 | Automation | No user scripts. All automatic logic lives in **one readable file per profile**, `rules.yaml`. |
 | Habits | N/A is marked on **specific days** (an excused skip). Every skip records a **reason**. |
-| Notes | Basic Obsidian-style Markdown notes (folders, files, paste a whole `.md` file). Revision notes move to Samsung Notes; the app can open Samsung Notes but not one specific note. |
+| Notes | Shared by all profiles in `TaskTracker/notes/`; `notes/Personal/` and `notes/Work/` hold profile notes, anything else is unfiled. Folders, Markdown notes with a list toolbar (Enter continues lists), and any other file (CSV shown as a table; PDF, Excel … open in their own apps). Import a file or a folder, paste text, open Samsung Notes. |
 | Passwords | **Out of scope.** |
 | Importance | **Everything starts important**; you tap to lower it. |
 | Daily limit | **1-3-5 rule**: max 1 big, 3 medium and 5 small tasks. Capture asks only for size (one tap, default medium). |

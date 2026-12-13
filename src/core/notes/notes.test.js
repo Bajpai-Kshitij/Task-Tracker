@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { listTree, createNote, readNote, saveNote, moveNote, deleteEntry, searchNotes, findByTitle, NOTES_DIR } from './notes.js';
+import { listTree, createNote, readNote, saveNote, moveNote, deleteEntry, searchNotes, findByTitle, migrateProfileNotes, NOTES_DIR } from './notes.js';
 import { storeWith } from '../testing/fixtures.js';
 
 const files = {
@@ -11,14 +11,22 @@ const files = {
 };
 
 describe('listTree', () => {
-  it('lists folders first, then .md notes, skipping hidden and other files', async () => {
+  it('lists folders first, then files (notes without .md), skipping hidden ones', async () => {
     const store = await storeWith(files);
     expect(await listTree(store)).toEqual([
       { name: 'Lists', path: 'Lists', isDir: true, children: [
-        { name: 'Read later', path: 'Lists/Read later.md', isDir: false },
-        { name: 'To watch', path: 'Lists/To watch.md', isDir: false },
+        { name: 'Read later', path: 'Lists/Read later.md', isDir: false, kind: 'note' },
+        { name: 'To watch', path: 'Lists/To watch.md', isDir: false, kind: 'note' },
       ] },
-      { name: 'Websites', path: 'Websites.md', isDir: false },
+      { name: 'image.png', path: 'image.png', isDir: false, kind: 'other' },
+      { name: 'Websites', path: 'Websites.md', isDir: false, kind: 'note' },
+    ]);
+  });
+
+  it('tells notes, tables, PDFs and spreadsheets apart', async () => {
+    const store = await storeWith({ 'notes/a.csv': '', 'notes/b.pdf': '', 'notes/c.xlsx': '', 'notes/d.txt': '' });
+    expect((await listTree(store)).map((n) => [n.name, n.kind])).toEqual([
+      ['a.csv', 'table'], ['b.pdf', 'pdf'], ['c.xlsx', 'sheet'], ['d.txt', 'text'],
     ]);
   });
 
@@ -84,5 +92,50 @@ describe('findByTitle (for [[links]])', () => {
     expect(findByTitle(tree, 'to watch')).toBe('Lists/To watch.md');
     expect(findByTitle(tree, 'Lists/Read later')).toBe('Lists/Read later.md');
     expect(findByTitle(tree, 'nope')).toBeNull();
+  });
+});
+
+describe('pasting other text files', () => {
+  it('keeps a given extension, otherwise adds .md', async () => {
+    const store = await storeWith({});
+    expect(await createNote(store, '', 'data.csv', 'a,b\n', { keepExtension: true })).toBe('data.csv');
+    expect(await createNote(store, '', 'plain', 'x', { keepExtension: true })).toBe('plain.md');
+    expect(await store.readText('notes/data.csv')).toBe('a,b\n');
+  });
+});
+
+describe('migrateProfileNotes (notes move out of profiles)', () => {
+  it('moves <profile>/notes/** into notes/<Label>/**, renaming clashes, and removes the old folders', async () => {
+    const store = await storeWith({
+      'personal/notes/Listing/To watch.md': 'a',
+      'personal/notes/Remember/Q.md': 'b',
+      'personal/tasks.csv': 'keep',
+      'notes/Personal/Listing/To watch.md': 'already there',
+    });
+    expect(await migrateProfileNotes(store, 'personal', 'Personal')).toBe(2);
+    expect(await store.readText('notes/Personal/Listing/To watch (2).md')).toBe('a');
+    expect(await store.readText('notes/Personal/Remember/Q.md')).toBe('b');
+    expect(await store.list('personal')).toEqual([{ name: 'tasks.csv', isDir: false }]);
+    expect(await migrateProfileNotes(store, 'personal', 'Personal')).toBe(0);
+  });
+});
+
+describe('folders', () => {
+  it('creates an empty folder that shows in the tree, and deletes it again', async () => {
+    const { createFolder, deleteFolder } = await import('./notes.js');
+    const store = await storeWith({});
+    expect(await createFolder(store, 'Work', 'Meetings')).toBe('Work/Meetings');
+    expect(await listTree(store)).toEqual([
+      { name: 'Work', path: 'Work', isDir: true, children: [{ name: 'Meetings', path: 'Work/Meetings', isDir: true, children: [] }] },
+    ]);
+    await expect(createFolder(store, '', 'a/b')).rejects.toThrow(/name/);
+    await deleteFolder(store, 'Work/Meetings');
+    expect(JSON.stringify(await listTree(store))).not.toContain('Meetings');
+  });
+
+  it('refuses to delete a folder with notes in it', async () => {
+    const { deleteFolder } = await import('./notes.js');
+    const store = await storeWith({ 'notes/A/x.md': '' });
+    await expect(deleteFolder(store, 'A')).rejects.toThrow(/not empty/);
   });
 });

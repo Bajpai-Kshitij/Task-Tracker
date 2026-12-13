@@ -317,6 +317,145 @@ public class TaskFolderPlugin extends Plugin {
         call.resolve();
     }
 
+    // ------------------------------------------ copy files into the folder
+
+    /** A free name in `parent`: "a.pdf", then "a (2).pdf", "a (3).pdf" … */
+    private String freeName(Uri tree, Entry parent, String name) {
+        java.util.Set<String> taken = new java.util.HashSet<>();
+        for (Entry e : children(tree, parent)) taken.add(e.name);
+        if (!taken.contains(name)) return name;
+        int dot = name.lastIndexOf('.');
+        String base = dot > 0 ? name.substring(0, dot) : name;
+        String ext = dot > 0 ? name.substring(dot) : "";
+        for (int n = 2; ; n++) {
+            String candidate = base + " (" + n + ")" + ext;
+            if (!taken.contains(candidate)) return candidate;
+        }
+    }
+
+    private String copyInto(Uri tree, Entry parent, Uri source, String name) throws Exception {
+        String target = freeName(tree, parent, name);
+        Uri made = DocumentsContract.createDocument(resolver(), parent.uri, OCTET, target);
+        if (made == null) throw new CodedException("IO_ERROR", "Could not create " + target);
+        try (InputStream in = resolver().openInputStream(source); OutputStream out = resolver().openOutputStream(made, "wt")) {
+            if (in == null || out == null) throw new CodedException("IO_ERROR", "Cannot copy " + name);
+            byte[] buf = new byte[65536];
+            int n;
+            while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
+        }
+        return target;
+    }
+
+    private String displayName(Uri uri) {
+        try (Cursor c = resolver().query(uri, new String[]{ android.provider.OpenableColumns.DISPLAY_NAME }, null, null, null)) {
+            if (c != null && c.moveToFirst()) return c.getString(0);
+        } catch (Throwable ignored) { }
+        return "Imported";
+    }
+
+    /** Pick any files (PDF, Excel, CSV, MD …) and copy them into `folder` of the tree. */
+    @PluginMethod
+    public void importFiles(PluginCall call) {
+        try {
+            Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+            intent.addCategory(Intent.CATEGORY_OPENABLE);
+            intent.setType("*/*");
+            intent.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true);
+            startActivityForResult(call, intent, "importFilesCallback");
+        } catch (Throwable t) {
+            call.reject("Failed to open file picker: " + t.getMessage(), "PICK_ERROR");
+        }
+    }
+
+    @ActivityCallback
+    private void importFilesCallback(PluginCall call, ActivityResult result) {
+        Intent data = result.getData();
+        if (result.getResultCode() != Activity.RESULT_OK || data == null) { call.reject("File picker cancelled", "CANCELLED"); return; }
+        java.util.List<Uri> picked = new java.util.ArrayList<>();
+        if (data.getClipData() != null) {
+            for (int i = 0; i < data.getClipData().getItemCount(); i++) picked.add(data.getClipData().getItemAt(i).getUri());
+        } else if (data.getData() != null) {
+            picked.add(data.getData());
+        }
+        runInBackground(call, tree -> {
+            String[] segs = segments(call.getString("folder", ""), true);
+            Entry dest = folder(tree, segs, segs.length, true);
+            JSArray names = new JSArray();
+            for (Uri u : picked) names.put(copyInto(tree, dest, u, displayName(u)));
+            JSObject ret = new JSObject();
+            ret.put("names", names);
+            return ret;
+        });
+    }
+
+    /** Pick a folder and copy it, with everything inside, into `folder` of the tree. */
+    @PluginMethod
+    public void importFolder(PluginCall call) {
+        try {
+            startActivityForResult(call, new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE), "importFolderCallback");
+        } catch (Throwable t) {
+            call.reject("Failed to open folder picker: " + t.getMessage(), "PICK_ERROR");
+        }
+    }
+
+    private int copyTree(Uri srcTree, Entry src, Uri tree, Entry dest) throws Exception {
+        int count = 0;
+        for (Entry e : children(srcTree, src)) {
+            if (e.dir) {
+                String name = freeName(tree, dest, e.name);
+                Uri made = DocumentsContract.createDocument(resolver(), dest.uri, Document.MIME_TYPE_DIR, name);
+                if (made == null) throw new CodedException("IO_ERROR", "Could not create folder " + name);
+                count += copyTree(srcTree, e, tree, new Entry(made, name, true));
+            } else {
+                copyInto(tree, dest, e.uri, e.name);
+                count++;
+            }
+        }
+        return count;
+    }
+
+    @ActivityCallback
+    private void importFolderCallback(PluginCall call, ActivityResult result) {
+        if (result.getResultCode() != Activity.RESULT_OK || result.getData() == null || result.getData().getData() == null) {
+            call.reject("Folder picker cancelled", "CANCELLED");
+            return;
+        }
+        Uri srcTree = result.getData().getData();
+        runInBackground(call, tree -> {
+            String[] segs = segments(call.getString("folder", ""), true);
+            Entry dest = folder(tree, segs, segs.length, true);
+            Entry srcRoot = root(srcTree);
+            String name = freeName(tree, dest, displayName(srcRoot.uri));
+            Uri made = DocumentsContract.createDocument(resolver(), dest.uri, Document.MIME_TYPE_DIR, name);
+            if (made == null) throw new CodedException("IO_ERROR", "Could not create folder " + name);
+            int count = copyTree(srcTree, srcRoot, tree, new Entry(made, name, true));
+            JSObject ret = new JSObject();
+            ret.put("name", name);
+            ret.put("count", count);
+            return ret;
+        });
+    }
+
+    /** Opens a file of the tree in another app (PDF viewer, Sheets …). */
+    @PluginMethod
+    public void openFile(PluginCall call) {
+        runInBackground(call, tree -> {
+            String[] segs = segments(call.getString("path"), false);
+            Entry file = find(tree, segs);
+            if (file == null || file.dir) throw new CodedException("NOT_FOUND", "Not found: " + call.getString("path"));
+            String name = segs[segs.length - 1];
+            String ext = name.contains(".") ? name.substring(name.lastIndexOf('.') + 1).toLowerCase() : "";
+            String mime = android.webkit.MimeTypeMap.getSingleton().getMimeTypeFromExtension(ext);
+            Intent view = new Intent(Intent.ACTION_VIEW);
+            view.setDataAndType(file.uri, mime != null ? mime : "*/*");
+            view.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            Intent chooser = Intent.createChooser(view, "Open with");
+            chooser.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            getContext().startActivity(chooser);
+            return new JSObject();
+        });
+    }
+
     // ------------------------------------------------- folder pick + check
 
     @PluginMethod

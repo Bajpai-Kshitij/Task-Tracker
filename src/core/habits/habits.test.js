@@ -1,7 +1,7 @@
 process.env.TZ = 'Asia/Kolkata';
 
 import { describe, it, expect } from 'vitest';
-import { addHabit, archiveHabit, updateHabit, activeHabits, markHabit, readLog, HABITS_FILE, LOG_FILE } from './habits.js';
+import { addHabit, archiveHabit, updateHabit, activeHabits, markHabit, markHabits, readLog, HABITS_FILE, LOG_FILE } from './habits.js';
 import { weekGrid, score, streak, weeklyHistory, reasonsBreakdown, unmarked } from './stats.js';
 import { storeWith, rulesFrom, rowsOf, seqRandom } from '../testing/fixtures.js';
 
@@ -160,5 +160,22 @@ describe('hand-written habits', () => {
     const log = [{ date: '2026-12-09', habit: h.id, status: 'done', reason: '' }];
     expect(streak(h, log, TODAY)).toBe(1);
     expect(streak({ ...h, days: 'Mon' }, [], TODAY)).toBe(0);
+  });
+});
+
+describe('markHabits (all at once)', () => {
+  it('saves several marks in one go and checks them all first', async () => {
+    const { store, made: [a, b, c] } = await setup([{ name: 'A' }, { name: 'B' }, { name: 'C' }]);
+    await markHabits(store, rules, [
+      { habitId: a.id, date: '2026-12-09', mark: { status: 'done' } },
+      { habitId: b.id, date: '2026-12-09', mark: { reason: 'Scrolling' } },
+      { habitId: c.id, date: '2026-12-09', mark: null },
+    ], NOW);
+    expect((await readLog(store)).map((r) => [r.habit, r.status, r.reason])).toEqual([[a.id, 'done', ''], [b.id, 'missed', 'Scrolling']]);
+    await expect(markHabits(store, rules, [
+      { habitId: a.id, date: '2026-12-08', mark: { status: 'done' } },
+      { habitId: b.id, date: '2026-12-08', mark: { reason: 'Aliens' } },
+    ], NOW)).rejects.toThrow(/Aliens/);
+    expect((await readLog(store)).length).toBe(2);
   });
 });

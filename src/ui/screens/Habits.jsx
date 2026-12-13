@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { activeHabits, addHabit, archiveHabit, markHabit, readLog, updateHabit } from '../../core/habits/habits.js';
+import { activeHabits, addHabit, archiveHabit, markHabit, markHabits, readLog, updateHabit } from '../../core/habits/habits.js';
 import { reasonsBreakdown, unmarked, weekGrid, weeklyHistory } from '../../core/habits/stats.js';
 import { addDays, weekday } from '../../core/localDate.js';
 import { WEEKDAYS } from '../../core/rules/rules.js';
@@ -21,6 +21,48 @@ function ReasonPicker({ rules, title, onPick, onClose }) {
       <div className="chips">
         <button onClick={() => onPick(null)}>Clear</button>
         {onClose && <button onClick={onClose}>Cancel</button>}
+      </div>
+    </div>
+  );
+}
+
+/** Every unmarked day in one sheet: tick ✓ or pick a reason per habit, then save once. */
+function MarkAllSheet({ rules, items, today, onSave, onClose }) {
+  const [marks, setMarks] = useState({});
+  const [open, setOpen] = useState(null);
+  const key = (it) => `${it.habit.id}|${it.date}`;
+  const set = (it, mark) => { setMarks({ ...marks, [key(it)]: mark }); setOpen(null); };
+  const label = (m) => (!m ? 'Not set' : m.status === 'done' ? '✓ Done' : m.reason);
+  return (
+    <div className="sheet">
+      <div className="sheet-head"><h3>Mark habits</h3><button className="link" onClick={() => setMarks(Object.fromEntries(items.map((it) => [key(it), { status: 'done' }])))}>All done</button></div>
+      {items.map((it) => {
+        const m = marks[key(it)];
+        return (
+          <div key={key(it)} className="mark-row">
+            <div className="grow">
+              <div>{it.habit.name}</div>
+              <div className="muted small">{it.date === today ? 'Today' : 'Yesterday'} · {label(m)}</div>
+            </div>
+            <button className={`pill ${m?.status === 'done' ? 'on' : ''}`} onClick={() => set(it, { status: 'done' })}>✓</button>
+            <button className={`pill ${m?.reason ? 'on warn' : ''}`} onClick={() => setOpen(open === key(it) ? null : key(it))}>Skip…</button>
+            {open === key(it) && (
+              <div className="reasons">
+                <span className="muted small">Excused (N/A)</span>
+                <div className="chips">{rules.habits.excused_reasons.map((r) => <button key={r} onClick={() => set(it, { reason: r })}>{r}</button>)}</div>
+                <span className="muted small">Missed</span>
+                <div className="chips">{rules.habits.missed_reasons.map((r) => <button key={r} className="danger" onClick={() => set(it, { reason: r })}>{r}</button>)}</div>
+              </div>
+            )}
+          </div>
+        );
+      })}
+      <div className="chips end">
+        <button onClick={onClose}>Later</button>
+        <button className="primary" disabled={Object.keys(marks).length === 0}
+          onClick={() => onSave(items.filter((it) => marks[key(it)]).map((it) => ({ habitId: it.habit.id, date: it.date, mark: marks[key(it)] })))}>
+          Save {Object.keys(marks).length || ''}
+        </button>
       </div>
     </div>
   );
@@ -60,6 +102,7 @@ export function Habits({ data, error: loadError }) {
   const [error, setError] = useState('');
   const [adding, setAdding] = useState(null);
   const [editing, setEditing] = useState(null);
+  const [markAll, setMarkAll] = useState(false);
 
   const reload = useCallback(async () => {
     if (!data) return;
@@ -90,11 +133,15 @@ export function Habits({ data, error: loadError }) {
     <section>
       {(error || loadError) && <p className="error">{error || loadError}</p>}
 
-      {toAsk.length > 0 && !picker && (
-        <div className="note">
-          <p>{toAsk.length} habit{toAsk.length === 1 ? '' : 's'} not marked: {toAsk.map((a) => `${a.habit.name} (${a.date === today ? 'today' : 'yesterday'})`).join(', ')}</p>
-          <button onClick={() => setPicker(toAsk[0])}>Mark now</button>
+      {toAsk.length > 0 && !picker && !markAll && (
+        <div className="card warn">
+          <p>{toAsk.length} habit{toAsk.length === 1 ? '' : 's'} not marked yet.</p>
+          <button className="primary" onClick={() => setMarkAll(true)}>Mark all</button>
         </div>
+      )}
+      {markAll && toAsk.length > 0 && (
+        <MarkAllSheet rules={rules} items={toAsk} today={today} onClose={() => setMarkAll(false)}
+          onSave={async (entries) => { if (await run(() => markHabits(store, rules, entries))) setMarkAll(false); }} />
       )}
       {picker && (
         <ReasonPicker rules={rules} title={`${picker.habit.name} · ${weekday(picker.date)} ${picker.date}`}

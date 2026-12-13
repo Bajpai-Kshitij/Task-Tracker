@@ -1,16 +1,44 @@
 import { useState } from 'react';
 import { TaskRow } from '../components/TaskRow.jsx';
 import { taskActions } from '../components/taskActions.js';
+import { useDragToBox } from '../components/useDragToBox.js';
 import { Capture } from './Capture.jsx';
 import { FocusTimer, loadFocus, startFocus } from '../components/FocusTimer.jsx';
+import { GridIcon, ListIcon, PlusIcon } from '../icons.jsx';
 
-function Section({ title, items, children, open = false }) {
+const VIEW_KEY = 'taskTracker.todayView';
+const BOXES = [
+  { q: 1, title: 'Do first', hint: 'important · urgent' },
+  { q: 2, title: 'Schedule', hint: 'important · not urgent' },
+  { q: 3, title: 'Quick', hint: 'not important · urgent' },
+  { q: 4, title: 'Drop', hint: 'not important · not urgent' },
+];
+
+function Section({ title, items, children }) {
   if (!items.length) return null;
   return (
-    <details open={open}>
-      <summary>{title} ({items.length})</summary>
+    <details className="section">
+      <summary>{title} <span className="count">{items.length}</span></summary>
       {children}
     </details>
+  );
+}
+
+function MatrixBoard({ tasks, row, onMove }) {
+  const ref = useDragToBox(onMove);
+  return (
+    <div className="matrix" ref={ref}>
+      {BOXES.map((b) => {
+        const items = tasks.filter((t) => t.quadrant === b.q);
+        return (
+          <div key={b.q} className={`box q${b.q}`} data-q={b.q}>
+            <div className="box-head"><b>{b.title}</b><span className="count">{items.length}</span></div>
+            <div className="hint">{b.hint}</div>
+            <ul className="tasks">{items.map((t) => row({ ...t, focus: false }))}</ul>
+          </div>
+        );
+      })}
+    </div>
   );
 }
 
@@ -19,7 +47,8 @@ export function Today({ profile, data, error, busy, act }) {
   const [ask, setAsk] = useState(null);
   const [note, setNote] = useState('');
   const [focus, setFocus] = useState(loadFocus);
-  if (!data) return error ? <p className="error">{error}</p> : <p>Loading…</p>;
+  const [view, setView] = useState(() => localStorage.getItem(VIEW_KEY) || 'list');
+  if (!data) return error ? <p className="error">{error}</p> : <p className="empty">Loading…</p>;
 
   const { plan, today, rules } = data;
   const on = {
@@ -30,44 +59,59 @@ export function Today({ profile, data, error, busy, act }) {
   const used = { small: 0, medium: 0, big: 0 };
   plan.today.forEach((t) => { used[t.size]++; });
   const { limit } = rules.day;
+  const pickView = (v) => { localStorage.setItem(VIEW_KEY, v); setView(v); };
 
   return (
     <section>
-      <p className="muted">
-        {today} · big {used.big}/{limit.big} · medium {used.medium}/{limit.medium} · small {used.small}/{limit.small}
-      </p>
+      <div className="toolbar">
+        <span className="muted small">{today} · B {used.big}/{limit.big} · M {used.medium}/{limit.medium} · S {used.small}/{limit.small}</span>
+        <div className="segmented">
+          <button className={view === 'list' ? 'on' : ''} aria-label="List" onClick={() => pickView('list')}><ListIcon /></button>
+          <button className={view === 'matrix' ? 'on' : ''} aria-label="Matrix" onClick={() => pickView('matrix')}><GridIcon /></button>
+        </div>
+      </div>
+
       {focus && focus.profile === profile && (
         <FocusTimer session={focus} data={data} onEnd={(msg) => { setFocus(null); setNote(msg); }} />
       )}
-      {data.rulesBroken && <p className="error">rules.yaml has mistakes; see the Rules tab.</p>}
-      {error && <p className="error">{error}</p>}
-      {note && <p className="note" onClick={() => setNote('')}>{note}</p>}
+      {data.rulesBroken && <p className="banner error">rules.yaml has mistakes; see Rules in the profile menu.</p>}
+      {error && <p className="banner error">{error}</p>}
+      {note && <p className="banner" onClick={() => setNote('')}>{note}</p>}
       {data.problems.length > 0 && (
-        <details className="error"><summary>Some files need fixing ({data.problems.length})</summary>
+        <details className="banner error"><summary>Some files need fixing ({data.problems.length})</summary>
           <ul>{data.problems.map((p) => <li key={p}>{p}</li>)}</ul>
         </details>
       )}
       {ask && (
-        <div className="dialog">
-          <p>"{ask.task.title}" has been postponed {ask.n} times. What now?</p>
-          <p className="muted">Split it into smaller parts, make it important with a due date, or drop it.</p>
-          <button onClick={() => setAsk(null)}>Split or schedule (use its menu)</button>{' '}
-          <button className="danger" onClick={async () => { await on.onDrop(ask.task); setAsk(null); }}>Drop it</button>
+        <div className="card warn">
+          <p>"{ask.task.title}" has been postponed {ask.n} times. Split it, give it a date, or drop it.</p>
+          <div className="chips">
+            <button onClick={() => setAsk(null)}>I'll split or schedule it</button>
+            <button className="danger" onClick={async () => { await on.onDrop(ask.task); setAsk(null); }}>Drop it</button>
+          </div>
         </div>
       )}
 
-      {plan.today.length === 0 && <p>Nothing on Today. Add a task, or put files in {profile}/feeds/.</p>}
-      <ul className="tasks">{plan.today.map((t) => row(t))}</ul>
-
-      <Section title="Not today" items={plan.notToday}><ul className="tasks">{plan.notToday.map((t) => row(t))}</ul></Section>
-      <Section title="Later" items={plan.later}>
-        <ul className="tasks">{plan.later.map((t) => row({ ...t, notes: `from ${t.show_from}${t.notes ? ` · ${t.notes}` : ''}` }))}</ul>
-      </Section>
-      <Section title="Paused" items={plan.paused}><ul className="tasks">{plan.paused.map((t) => row(t, { paused: true }))}</ul></Section>
+      {view === 'matrix' ? (
+        <>
+          <p className="muted small">Hold a task, then drag it to another box.</p>
+          <MatrixBoard tasks={[...plan.today, ...plan.notToday]} row={row} onMove={(id, q) => on.onMove([...plan.today, ...plan.notToday].find((t) => t.id === id), q)} />
+        </>
+      ) : (
+        <>
+          {plan.today.length === 0 && <p className="empty">Nothing on Today. Tap + to add a task.</p>}
+          <ul className="tasks">{plan.today.map((t) => row(t))}</ul>
+          <Section title="Not today" items={plan.notToday}><ul className="tasks">{plan.notToday.map((t) => row(t))}</ul></Section>
+          <Section title="Later" items={plan.later}>
+            <ul className="tasks">{plan.later.map((t) => row({ ...t, notes: `from ${t.show_from}${t.notes ? ` · ${t.notes}` : ''}` }))}</ul>
+          </Section>
+          <Section title="Paused" items={plan.paused}><ul className="tasks">{plan.paused.map((t) => row(t, { paused: true }))}</ul></Section>
+        </>
+      )}
 
       {adding
         ? <Capture profile={profile} data={data} act={act} onClose={() => setAdding(false)} />
-        : <button className="fab" aria-label="Add task" onClick={() => setAdding(true)}>+</button>}
+        : <button className="fab" aria-label="Add task" onClick={() => setAdding(true)}><PlusIcon /></button>}
     </section>
   );
 }

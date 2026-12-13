@@ -30,7 +30,7 @@ export function TaskRow({ task, today, busy, paused, ...on }) {
   const run = (fn) => async () => { await fn(); close(); };
 
   return (
-    <li className={`task ${task.focus ? 'focus' : ''}`}>
+    <li className={`task q${task.quadrant} ${task.focus ? 'focus' : ''}`} data-id={task.id} data-title={task.title} data-from={task.quadrant}>
       <div className="row">
         {!paused && <input type="checkbox" aria-label="Done" disabled={busy} onChange={() => on.onDone(task)} />}
         <div className="body" onClick={() => setOpen(!open)}>

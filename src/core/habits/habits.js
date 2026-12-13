@@ -68,28 +68,46 @@ export async function readLog(store) {
   return (await readTable(store, LOG_FILE, LOG_COLUMNS)).rows;
 }
 
+/** Turns a mark into a log entry (or null to clear); throws on unknown reasons. */
+function toEntry(rules, mark) {
+  if (mark === null || mark === undefined) return null;
+  if (mark.status === 'done') return { status: 'done', reason: '' };
+  if (mark.reason !== undefined) {
+    const { excused_reasons: excused, missed_reasons: missed } = rules.habits;
+    if (excused.includes(mark.reason)) return { status: 'na', reason: mark.reason };
+    if (missed.includes(mark.reason)) return { status: 'missed', reason: mark.reason };
+    throw new Error(`Unknown reason "${mark.reason}". Use one of: ${[...excused, ...missed].join(', ')}`);
+  }
+  throw new Error('A mark is { status: "done" }, { reason } or null');
+}
+
+/**
+ * Marks several habit days at once. Everything is checked before anything
+ * is written. @param {{habitId: string, date: string, mark: object|null}[]} entries
+ */
+export async function markHabits(store, rules, entries, now = new Date()) {
+  const today = toLocalDate(now, rules.day.starts_at);
+  const ids = new Set((await readHabits(store)).rows.map((h) => h.id));
+  const checked = entries.map(({ habitId, date, mark }) => {
+    addDays(date, 0); // validates the date
+    if (date > today) throw new Error('Cannot mark a future day');
+    if (!ids.has(habitId)) throw new Error(`No habit with id "${habitId}"`);
+    return { habitId, date, entry: toEntry(rules, mark) };
+  });
+  const table = await readTable(store, LOG_FILE, LOG_COLUMNS);
+  let rows = table.rows;
+  for (const { habitId, date, entry } of checked) {
+    rows = rows.filter((r) => !(r.date === date && r.habit === habitId));
+    if (entry) rows.push({ date, habit: habitId, ...entry });
+  }
+  rows.sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
+  await writeTable(store, LOG_FILE, table.header, rows);
+}
+
 /**
  * Marks one day of a habit.
  * @param {{status: 'done'} | {reason: string} | null} mark null clears the day
  */
 export async function markHabit(store, rules, habitId, date, mark, now = new Date()) {
-  const today = toLocalDate(now, rules.day.starts_at);
-  addDays(date, 0); // validates the date
-  if (date > today) throw new Error('Cannot mark a future day');
-  if (!(await readHabits(store)).rows.some((h) => h.id === habitId)) throw new Error(`No habit with id "${habitId}"`);
-
-  let entry = null;
-  if (mark && mark.status === 'done') entry = { status: 'done', reason: '' };
-  else if (mark && mark.reason !== undefined) {
-    const { excused_reasons: excused, missed_reasons: missed } = rules.habits;
-    if (excused.includes(mark.reason)) entry = { status: 'na', reason: mark.reason };
-    else if (missed.includes(mark.reason)) entry = { status: 'missed', reason: mark.reason };
-    else throw new Error(`Unknown reason "${mark.reason}". Use one of: ${[...excused, ...missed].join(', ')}`);
-  } else if (mark) throw new Error('A mark is { status: "done" }, { reason } or null');
-
-  const table = await readTable(store, LOG_FILE, LOG_COLUMNS);
-  const rows = table.rows.filter((r) => !(r.date === date && r.habit === habitId));
-  if (entry) rows.push({ date, habit: habitId, ...entry });
-  rows.sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
-  await writeTable(store, LOG_FILE, table.header, rows);
+  await markHabits(store, rules, [{ habitId, date, mark }], now);
 }

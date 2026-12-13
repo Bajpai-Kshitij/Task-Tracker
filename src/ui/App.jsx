@@ -1,55 +1,63 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { prefs } from './prefs.js';
 import { PROFILES } from './profileStore.js';
 import { useProfile } from './useProfile.js';
+import { Drawer, ProfileSheet, TopBar, profileLabel } from './Shell.jsx';
 import { Today } from './screens/Today.jsx';
-import { Matrix } from './screens/Matrix.jsx';
 import { Habits } from './screens/Habits.jsx';
 import { Notes } from './screens/Notes.jsx';
 import { Review } from './screens/Review.jsx';
 import { Rules } from './screens/Rules.jsx';
 import { Settings } from './screens/Settings.jsx';
+import { TaskFolder } from '../native/taskFolder.js';
+import { createFolderStore } from '../native/folderStore.js';
+import { migrateProfileNotes } from '../core/notes/notes.js';
 import './app.css';
 
-const TABS = ['Today', 'Matrix', 'Habits', 'Notes', 'Review', 'Rules', 'Settings'];
-const label = (p) => p[0].toUpperCase() + p.slice(1);
+const TITLES = { today: 'Today', habits: 'Habits', notes: 'Notes', review: 'Review', rules: 'Rules', settings: 'Settings' };
 
-function ProfileScreens({ tab, folder, profile }) {
+function ProfilePage({ page, folder, profile }) {
   const p = useProfile(folder, profile);
-  if (tab === 'Today') return <Today profile={profile} {...p} />;
-  if (tab === 'Matrix') return <Matrix {...p} />;
-  if (tab === 'Habits') return <Habits {...p} />;
-  if (tab === 'Notes') return <Notes {...p} />;
-  if (tab === 'Review') return <Review {...p} />;
+  if (page === 'today') return <Today profile={profile} {...p} />;
+  if (page === 'habits') return <Habits {...p} />;
+  if (page === 'review') return <Review {...p} />;
   return <Rules folder={folder} profile={profile} />;
 }
 
 export function App() {
   const [folder, setFolder] = useState(prefs.folder);
   const [profile, setProfile] = useState(prefs.profile);
-  const [tab, setTab] = useState(folder ? 'Today' : 'Settings');
+  const [page, setPage] = useState(folder ? 'today' : 'settings');
+  const [drawer, setDrawer] = useState(false);
+  const [sheet, setSheet] = useState(false);
 
-  const chooseProfile = (p) => { prefs.setProfile(p); setProfile(p); };
+  // Notes used to live inside each profile; move them to the shared notes/ once.
+  useEffect(() => {
+    if (!folder) return;
+    const root = createFolderStore(TaskFolder, folder.uri);
+    (async () => {
+      for (const p of PROFILES) await migrateProfileNotes(root, p, profileLabel(p)).catch(() => 0);
+    })();
+  }, [folder]);
+
+  const switchProfile = (p) => { prefs.setProfile(p); setProfile(p); };
   const chooseFolder = (f) => { prefs.setFolder(f); setFolder(f); };
 
+  let body;
+  if (page === 'settings') body = <Settings folder={folder} onFolder={chooseFolder} profile={profile} />;
+  else if (!folder) body = <p className="empty">Choose a folder in Settings first.</p>;
+  else if (page === 'notes') body = <Notes folder={folder} />;
+  else body = <ProfilePage key={`${profile}:${page}`} page={page} folder={folder} profile={profile} />;
+
   return (
-    <main>
-      <header>
-        <div className="segmented">
-          {PROFILES.map((p) => (
-            <button key={p} className={p === profile ? 'on' : ''} onClick={() => chooseProfile(p)}>{label(p)}</button>
-          ))}
-        </div>
-        <nav>
-          {TABS.map((t) => (
-            <button key={t} className={t === tab ? 'on' : ''} onClick={() => setTab(t)}>{t}</button>
-          ))}
-        </nav>
-      </header>
-      {tab === 'Settings' && <Settings folder={folder} onFolder={chooseFolder} profile={profile} />}
-      {tab !== 'Settings' && (folder
-        ? <ProfileScreens key={`${profile}:${tab}`} tab={tab} folder={folder} profile={profile} />
-        : <p>Choose a folder in Settings first.</p>)}
-    </main>
+    <div className="app">
+      <TopBar profile={profile} onMenu={() => setDrawer(true)} onProfile={() => setSheet(true)} />
+      <Drawer open={drawer} page={page} profile={profile} onPick={setPage} onClose={() => setDrawer(false)} />
+      <ProfileSheet open={sheet} profile={profile} profiles={PROFILES} onSwitch={switchProfile} onPage={setPage} onClose={() => setSheet(false)} />
+      <main>
+        {page !== 'notes' && <h1 className="page-title">{TITLES[page]}{page !== 'settings' && <span className="chip">{profileLabel(profile)}</span>}</h1>}
+        {body}
+      </main>
+    </div>
   );
 }
