@@ -7,6 +7,7 @@ import { readTable, writeTable } from '../store/tables.js';
 import { DONE_COLUMNS, DONE_FILE, readTasks, writeTasks } from '../tasks/taskFiles.js';
 import { checkRecurring, checkReminder, RECURRING_FILE, REMINDERS_FILE } from '../sources.js';
 import { FEEDS_DIR, readFeed } from '../feeds/feeds.js';
+import { removeFeedRule } from '../rules/edit.js';
 
 const KINDS = {
   reminders: { path: REMINDERS_FILE, columns: ['title', 'on', 'important', 'done'], check: checkReminder },
@@ -225,4 +226,33 @@ export function birthdayRows(events, existing) {
 export function itemsFromNotes(notes, today) {
   return notes.flatMap((n) => parseChecklist(n.text).filter((c) => c.text)
     .map((c) => ({ title: c.text, done: c.checked ? today : '', pattern: n.title })));
+}
+
+/**
+ * Deletes a whole list: its file, its open tasks (items, revisions, re-solves
+ * and parts of split items), its finished history, and its rules.yaml entry.
+ * With { dryRun: true } only counts what would go.
+ * @returns {Promise<{items: number, open: number, finished: number}>}
+ */
+export async function deleteFeed(store, file, { dryRun = false } = {}) {
+  const prefix = `${file}#`;
+  const items = (await readFeed(store, file)).items.length;
+  const tasks = await readTasks(store);
+  const fromList = new Set(tasks.rows.filter((t) => (t.ref ?? '').startsWith(prefix)).map((t) => t.id));
+  const gone = (t) => fromList.has(t.id) || (t.parent && fromList.has(t.parent));
+  const open = tasks.rows.filter(gone).length;
+  const done = await readTable(store, DONE_FILE, DONE_COLUMNS);
+  const finished = done.rows.filter((r) => (r.ref ?? '').startsWith(prefix)).length;
+  const counts = { items, open, finished };
+  if (dryRun) return counts;
+
+  if (open) { tasks.rows = tasks.rows.filter((t) => !gone(t)); await writeTasks(store, tasks); }
+  if (finished) await writeTable(store, DONE_FILE, done.header, done.rows.filter((r) => !(r.ref ?? '').startsWith(prefix)));
+  const rules = await store.readText('rules.yaml');
+  if (rules !== null) {
+    const next = removeFeedRule(rules, file);
+    if (next !== rules) await store.writeText('rules.yaml', next);
+  }
+  await store.remove(`${FEEDS_DIR}/${file}`);
+  return counts;
 }

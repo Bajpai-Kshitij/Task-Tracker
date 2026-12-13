@@ -158,3 +158,48 @@ describe('lists from pattern notes', () => {
     expect(await store.readText('feeds/DSA.csv')).toBe('id,title,pattern,done\n1,Max sum,Sliding Window,\n');
   });
 });
+
+describe('deleteFeed (whole list)', () => {
+  const files = () => ({
+    'feeds/code.csv': 'title,done\nTwo sum,2026-12-01\nLRU,\n',
+    'feeds/study.csv': 'title\nArrays\n',
+    'tasks.csv': [
+      'id,title,status,source,ref,parent',
+      't-1,LRU,split,feed,code.csv#LRU,',
+      't-2,LRU part 1,todo,part,,t-1',
+      't-3,Revise: Two sum,todo,revise,code.csv#Two sum@1,',
+      't-4,Re-solve: Two sum,todo,practice,code.csv#~mix@2026-12-08,',
+      't-5,Arrays,todo,feed,study.csv#Arrays,',
+      't-6,Call bank,todo,manual,,',
+    ].join('\n'),
+    'done.csv': 'id,title,source,ref,created,done,outcome\nt-7,Two sum,feed,code.csv#Two sum,,2026-12-01,done\nt-8,Old,manual,,,2026-11-01,done\n',
+    'rules.yaml': 'feeds:\n  default:\n    per_day: 1\n  code.csv: { revision: mix }   # coding\n  study.csv:\n    revise_after_days: [1, 3]\n\nweek:\n  starts_on: Mon\n',
+  });
+
+  it('counts what would go, without changing anything', async () => {
+    const { deleteFeed } = await import('./lists.js');
+    const store = await storeWith(files());
+    expect(await deleteFeed(store, 'code.csv', { dryRun: true })).toEqual({ items: 2, open: 4, finished: 1 });
+    expect(await store.readText('feeds/code.csv')).not.toBeNull();
+  });
+
+  it('removes the file, its open tasks (and split parts), its history and its settings line', async () => {
+    const { deleteFeed } = await import('./lists.js');
+    const store = await storeWith(files());
+    expect(await deleteFeed(store, 'code.csv')).toEqual({ items: 2, open: 4, finished: 1 });
+    expect(await store.readText('feeds/code.csv')).toBeNull();
+    expect((await rowsOf(store, 'tasks.csv')).map((t) => t.id)).toEqual(['t-5', 't-6']);
+    expect((await rowsOf(store, 'done.csv')).map((t) => t.id)).toEqual(['t-8']);
+    expect(await store.readText('rules.yaml')).toBe('feeds:\n  default:\n    per_day: 1\n  study.csv:\n    revise_after_days: [1, 3]\n\nweek:\n  starts_on: Mon\n');
+  });
+
+  it('removes a block-style settings entry too, and works without rules.yaml', async () => {
+    const { deleteFeed } = await import('./lists.js');
+    const store = await storeWith(files());
+    await deleteFeed(store, 'study.csv');
+    expect(await store.readText('rules.yaml')).toBe('feeds:\n  default:\n    per_day: 1\n  code.csv: { revision: mix }   # coding\n\nweek:\n  starts_on: Mon\n');
+    const bare = await storeWith({ 'feeds/x.md': '- [ ] a\n' });
+    expect(await deleteFeed(bare, 'x.md')).toEqual({ items: 1, open: 0, finished: 0 });
+    expect(await bare.readText('rules.yaml')).toBeNull();
+  });
+});

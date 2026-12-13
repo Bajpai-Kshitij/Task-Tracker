@@ -92,3 +92,23 @@ export function setFeedRule(text, file, settings) {
   if (own.length) throw new Error(own[0].message);
   return out;
 }
+
+/** Removes one list's entry (one line, or a block) from feeds:. Unchanged if absent. */
+export function removeFeedRule(text, file) {
+  const lines = text.split('\n');
+  const at = lines.findIndex((l) => /^feeds:\s*(#.*)?$/.test(l));
+  if (at < 0) return text;
+  let end = at + 1;
+  while (end < lines.length && (lines[end].trim() === '' || /^\s/.test(lines[end]) || lines[end].trim().startsWith('#'))) end++;
+  const child = lines.slice(at + 1, end).find((l) => l.trim() && !l.trim().startsWith('#'));
+  if (!child) return text;
+  const indent = /^\s*/.exec(child)[0];
+  const keyRe = new RegExp(`^${indent}(["']?)${escape(file)}\\1:(.*)$`);
+  const i = lines.findIndex((l, n) => n > at && n < end && keyRe.test(l));
+  if (i < 0) return text;
+  let blockEnd = i + 1;
+  while (blockEnd < end && (lines[blockEnd].trim() === '' || /^\s*/.exec(lines[blockEnd])[0].length > indent.length)) blockEnd++;
+  while (blockEnd > i + 1 && lines[blockEnd - 1].trim() === '') blockEnd--;
+  lines.splice(i, blockEnd - i);
+  return lines.join('\n');
+}

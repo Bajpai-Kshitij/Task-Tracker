@@ -5,7 +5,7 @@
 //   Finished  → done.csv (history; rows can be deleted for good)
 import { useCallback, useEffect, useState } from 'react';
 import {
-  birthdayRows, createFeed, deleteFeedItem, deleteHistoryRow, deleteListRow, itemsFromNotes, itemsFromTable, itemsFromText,
+  birthdayRows, createFeed, deleteFeed, deleteFeedItem, deleteHistoryRow, deleteListRow, itemsFromNotes, itemsFromTable, itemsFromText,
   readFeedItems, readHistory, readList, saveFeedItem, saveListRow, setFeedItemDone,
 } from '../../core/lists/lists.js';
 import { readXlsx } from '../../core/lists/xlsx.js';
@@ -44,7 +44,7 @@ async function itemsFromPickedFile(today) {
   return { name, items: itemsFromText(text, today) };
 }
 
-function ListSettings({ store, file, rules, onSaved, onClose, run }) {
+function ListSettings({ store, file, rules, onSaved, onDeleted, onClose, run }) {
   const rule = feedRule(rules, file);
   const [v, setV] = useState({ onToday: rule.per_day > 0, perDay: String(rule.per_day || 1) });
   const [rev, setRev] = useState(() => revisionFromRule(rule, revisionMethod(rules, file)));
@@ -55,6 +55,13 @@ function ListSettings({ store, file, rules, onSaved, onClose, run }) {
       <label className="field">Items on Today at a time<input inputMode="numeric" value={v.perDay} disabled={!v.onToday} onChange={(e) => setV({ ...v, perDay: e.target.value })} /></label>
       <RevisionPicker value={rev} onChange={setRev} />
       <div className="chips end">
+        <button className="danger" onClick={async () => {
+          let c;
+          if (!(await run(async () => { c = await deleteFeed(store, file, { dryRun: true }); }))) return;
+          const msg = `Delete the list "${prettyFeed(file)}" for good?\n\nThis removes ${c.items} items, ${c.open} open task${c.open === 1 ? '' : 's'} on Today/Later and ${c.finished} finished entr${c.finished === 1 ? 'y' : 'ies'}. It cannot be undone.`;
+          if (window.confirm(msg) && await run(() => deleteFeed(store, file))) onDeleted(c);
+        }}>Delete list</button>
+        <span className="grow" />
         <button onClick={onClose}>Cancel</button>
         <button className="primary" onClick={async () => {
           const ok = await run(() => saveFeedSettings(store, file, {
@@ -123,7 +130,7 @@ function NewList({ store, root, today, onCreated, onClose, run }) {
   );
 }
 
-function FeedItems({ store, file, today, rules, onBack, onRulesChanged, run }) {
+function FeedItems({ store, file, today, rules, onBack, onRulesChanged, onDeleted, run }) {
   const [items, setItems] = useState(null);
   const [adding, setAdding] = useState('');
   const [editing, setEditing] = useState(null);
@@ -173,7 +180,7 @@ function FeedItems({ store, file, today, rules, onBack, onRulesChanged, run }) {
         ))}
         {visible.length === 0 && <li className="muted">Nothing here.</li>}
       </ul>
-      {settings && <ListSettings store={store} file={file} rules={rules} run={run} onClose={() => setSettings(false)} onSaved={() => { setSettings(false); onRulesChanged(); }} />}
+      {settings && <ListSettings store={store} file={file} rules={rules} run={run} onClose={() => setSettings(false)} onSaved={() => { setSettings(false); onRulesChanged(); }} onDeleted={onDeleted} />}
     </div>
   );
 }
@@ -307,6 +314,7 @@ export function Lists({ data, error: loadError, reload: reloadProfile, folder })
     return (
       <FeedItems store={store} file={openFeed} today={data.today} rules={data.rules} run={run}
         onRulesChanged={() => { reloadProfile(); setToast('List settings saved.'); }}
+        onDeleted={(c) => { setOpenFeed(null); reloadProfile(); reload(); setToast(`List deleted: ${c.items} items, ${c.open} open tasks, ${c.finished} finished entries.`); }}
         onBack={() => { setOpenFeed(null); reload(); }} />
     );
   }
