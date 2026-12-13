@@ -42,7 +42,9 @@ function tableRows(text, firstHeader) {
   const start = lines.findIndex((l) => l.trim().startsWith('|') && l.split('|')[1]?.trim() === firstHeader);
   if (start < 0) return [];
   const rows = [];
-  for (let i = start + 2; i < lines.length && lines[i].trim().startsWith('|'); i++) {
+  let i = start + 2;
+  while (i < lines.length && lines[i].trim() === '') i++; // old archives have a blank line here
+  for (; i < lines.length && lines[i].trim().startsWith('|'); i++) {
     rows.push(lines[i].split('|').slice(1, -1).map((c) => c.trim()));
   }
   return rows;

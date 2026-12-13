@@ -122,3 +122,15 @@ describe('applyImport', () => {
     expect(await target.readText('notes/Listing/To watch (2).md')).toBe('- [ ] Film\n');
   });
 });
+
+describe('old table quirks', () => {
+  it('reads Habit-Stats rows that follow a blank line after the separator', async () => {
+    const { vault } = await vaultStore({
+      ...VAULT,
+      'Habits/Habit-Stats.md': '# Habit Stats Archive\n\n| Week Start | Habit | Completed | N/A | Total Days | Success % |\n|---|---|---|---|---|---|\n\n| 2026-11-23 | Exercise | 4 | 1 | 6 | 67% |\n| 2026-11-30 | Exercise | 5 | 0 | 7 | 71% |\n\n',
+    });
+    const plan = await planImport(vault, await storeWith({}));
+    expect(plan.counts.habitWeeks).toBe(2);
+    expect(plan.data.habits.find((h) => h.name === 'Exercise').created).toBe('2026-11-23');
+  });
+});
