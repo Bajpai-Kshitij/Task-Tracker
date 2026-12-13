@@ -259,6 +259,64 @@ public class TaskFolderPlugin extends Plugin {
         });
     }
 
+    // ------------------------------------------- import a file, open apps
+
+    private static final int MAX_IMPORT_BYTES = 2 * 1024 * 1024;
+
+    @PluginMethod
+    public void pickTextFile(PluginCall call) {
+        try {
+            Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+            intent.addCategory(Intent.CATEGORY_OPENABLE);
+            intent.setType("*/*");
+            intent.putExtra(Intent.EXTRA_MIME_TYPES, new String[]{ "text/*", "application/octet-stream" });
+            startActivityForResult(call, intent, "pickTextFileCallback");
+        } catch (Throwable t) {
+            call.reject("Failed to open file picker: " + t.getMessage(), "PICK_ERROR");
+        }
+    }
+
+    @ActivityCallback
+    private void pickTextFileCallback(PluginCall call, ActivityResult result) {
+        if (result.getResultCode() != Activity.RESULT_OK || result.getData() == null || result.getData().getData() == null) {
+            call.reject("File picker cancelled", "CANCELLED");
+            return;
+        }
+        Uri uri = result.getData().getData();
+        getBridge().execute(() -> {
+            try {
+                String name = null;
+                long size = -1;
+                try (Cursor c = resolver().query(uri, new String[]{ android.provider.OpenableColumns.DISPLAY_NAME, android.provider.OpenableColumns.SIZE }, null, null, null)) {
+                    if (c != null && c.moveToFirst()) { name = c.getString(0); size = c.isNull(1) ? -1 : c.getLong(1); }
+                }
+                if (size > MAX_IMPORT_BYTES) throw new CodedException("TOO_BIG", "File is larger than 2 MB");
+                String text = read(uri);
+                if (text.length() > MAX_IMPORT_BYTES) throw new CodedException("TOO_BIG", "File is larger than 2 MB");
+                JSObject ret = new JSObject();
+                ret.put("name", name != null ? name : "Imported.md");
+                ret.put("text", text);
+                call.resolve(ret);
+            } catch (CodedException e) {
+                call.reject(e.getMessage(), e.code);
+            } catch (Throwable t) {
+                call.reject("Could not read file: " + t.getMessage(), "IO_ERROR");
+            }
+        });
+    }
+
+    /** Opens another installed app by package name (e.g. Samsung Notes). */
+    @PluginMethod
+    public void openApp(PluginCall call) {
+        String pkg = call.getString("package");
+        if (pkg == null || pkg.isEmpty()) { call.reject("Missing package", "BAD_ARGS"); return; }
+        Intent launch = getContext().getPackageManager().getLaunchIntentForPackage(pkg);
+        if (launch == null) { call.reject("App is not installed", "NOT_INSTALLED"); return; }
+        launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        getContext().startActivity(launch);
+        call.resolve();
+    }
+
     // ------------------------------------------------- folder pick + check
 
     @PluginMethod

@@ -204,6 +204,7 @@ cli/nodeFileStore.js         # Store adapter on the local file system (Node)
 - `cli/` lets you run the same logic on a computer against a copy of the folder.
 
 ## 10. Build plan (TDD: failing test, then code)
+Progress: M0–M6 built (Today, Matrix, Habits, Notes, Rules, Settings). Notes: `[[wiki links]]`, clickable checkboxes, paste/import `.md`, search; links are limited to http(s)/mailto and no raw HTML is rendered.
 | # | Milestone |
 |---|---|
 | M0 | Scaffold from Expense Tracker configs, appId `com.bajpai.task.tracker` |

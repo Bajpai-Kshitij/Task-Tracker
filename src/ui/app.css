@@ -61,3 +61,15 @@ table.habits th.today { color: var(--blue); }
 .history > div:first-child { width: 30%; font-size: 0.9em; }
 .bars { display: flex; align-items: flex-end; gap: 2px; height: 32px; flex: 1; }
 .bar { flex: 1; height: var(--h); min-height: 2px; background: #2e7d32; border-radius: 2px; }
+.list { list-style: none; padding: 0; }
+.list li { padding: 10px 4px; border-bottom: 1px solid var(--line); cursor: pointer; }
+.search { width: 100%; box-sizing: border-box; margin-bottom: 8px; }
+.editor { width: 100%; box-sizing: border-box; min-height: 60vh; font-family: ui-monospace, monospace; font-size: 0.9em; }
+.md { line-height: 1.5; word-wrap: break-word; }
+.md-task { display: block; padding: 3px 0; }
+.md-task .checked { opacity: 0.55; text-decoration: line-through; }
+.md-bullet { padding: 2px 0; }
+.md pre { overflow-x: auto; background: #8881; padding: 8px; border-radius: 6px; }
+.md code { background: #8881; padding: 0 3px; border-radius: 3px; }
+.md blockquote { border-left: 3px solid #8886; margin: 4px 0; padding-left: 10px; opacity: 0.85; }
+.md a { color: var(--blue); }
