@@ -54,6 +54,12 @@ async function readFeed(store, name) {
   return { kind: 'csv', text, items, csv, doneCol, problems };
 }
 
+/** How many items a feed has, and how many are finished (done or skipped). */
+export async function feedProgress(store, name) {
+  const { items } = await readFeed(store, name);
+  return { file: name, done: items.filter((i) => i.done).length, total: items.length };
+}
+
 /** Records an item as finished (`value`: a date, or 'skipped'). MD items are ticked. Missing items are ignored. */
 export async function markFeedDone(store, name, key, value) {
   const feed = await readFeed(store, name);

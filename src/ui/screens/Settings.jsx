@@ -2,8 +2,11 @@ import { useState } from 'react';
 import { TaskFolder } from '../../native/taskFolder.js';
 import { createFolderStore } from '../../native/folderStore.js';
 import { selfCheck } from '../../native/selfCheck.js';
+import { askNotificationPermission } from '../notifications.js';
+import { ImportObsidian } from '../components/ImportObsidian.jsx';
 
-export function Settings({ folder, onFolder }) {
+export function Settings({ folder, onFolder, profile }) {
+  const [notify, setNotify] = useState('');
   const [results, setResults] = useState(null);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -46,6 +49,11 @@ export function Settings({ folder, onFolder }) {
           ))}
         </ul>
       )}
+      <h2>Notifications</h2>
+      <p className="muted">Evening habit prompt, 09:00 reminders, and the end of a focus session.</p>
+      <button onClick={async () => setNotify((await askNotificationPermission()) ? 'Allowed.' : 'Not allowed. You can allow it in Android settings.')}>Allow notifications</button>
+      {notify && <p>{notify}</p>}
+      {folder && <ImportObsidian folder={folder} profile={profile} />}
     </section>
   );
 }

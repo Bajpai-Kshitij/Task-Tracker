@@ -6,11 +6,12 @@ import { Today } from './screens/Today.jsx';
 import { Matrix } from './screens/Matrix.jsx';
 import { Habits } from './screens/Habits.jsx';
 import { Notes } from './screens/Notes.jsx';
+import { Review } from './screens/Review.jsx';
 import { Rules } from './screens/Rules.jsx';
 import { Settings } from './screens/Settings.jsx';
 import './app.css';
 
-const TABS = ['Today', 'Matrix', 'Habits', 'Notes', 'Rules', 'Settings'];
+const TABS = ['Today', 'Matrix', 'Habits', 'Notes', 'Review', 'Rules', 'Settings'];
 const label = (p) => p[0].toUpperCase() + p.slice(1);
 
 function ProfileScreens({ tab, folder, profile }) {
@@ -19,6 +20,7 @@ function ProfileScreens({ tab, folder, profile }) {
   if (tab === 'Matrix') return <Matrix {...p} />;
   if (tab === 'Habits') return <Habits {...p} />;
   if (tab === 'Notes') return <Notes {...p} />;
+  if (tab === 'Review') return <Review {...p} />;
   return <Rules folder={folder} profile={profile} />;
 }
 
@@ -44,7 +46,7 @@ export function App() {
           ))}
         </nav>
       </header>
-      {tab === 'Settings' && <Settings folder={folder} onFolder={chooseFolder} />}
+      {tab === 'Settings' && <Settings folder={folder} onFolder={chooseFolder} profile={profile} />}
       {tab !== 'Settings' && (folder
         ? <ProfileScreens key={`${profile}:${tab}`} tab={tab} folder={folder} profile={profile} />
         : <p>Choose a folder in Settings first.</p>)}

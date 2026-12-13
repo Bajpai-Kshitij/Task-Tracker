@@ -73,3 +73,8 @@ table.habits th.today { color: var(--blue); }
 .md code { background: #8881; padding: 0 3px; border-radius: 3px; }
 .md blockquote { border-left: 3px solid #8886; margin: 4px 0; padding-left: 10px; opacity: 0.85; }
 .md a { color: var(--blue); }
+.focusbar { position: sticky; top: 0; z-index: 2; display: flex; gap: 10px; align-items: center; justify-content: space-between; background: #2e7d32; color: #fff; padding: 8px 12px; border-radius: 10px; margin-bottom: 8px; }
+.focusbar button { color: #fff; border-color: #fff8; }
+.focusbar b { font-variant-numeric: tabular-nums; font-size: 1.2em; }
+.review h3 { margin-top: 16px; }
+.review progress { width: 80px; vertical-align: middle; }

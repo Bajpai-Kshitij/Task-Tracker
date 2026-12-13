@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { TaskRow } from '../components/TaskRow.jsx';
 import { taskActions } from '../components/taskActions.js';
 import { Capture } from './Capture.jsx';
+import { FocusTimer, loadFocus, startFocus } from '../components/FocusTimer.jsx';
 
 function Section({ title, items, children, open = false }) {
   if (!items.length) return null;
@@ -17,10 +18,14 @@ export function Today({ profile, data, error, busy, act }) {
   const [adding, setAdding] = useState(false);
   const [ask, setAsk] = useState(null);
   const [note, setNote] = useState('');
+  const [focus, setFocus] = useState(loadFocus);
   if (!data) return error ? <p className="error">{error}</p> : <p>Loading…</p>;
 
   const { plan, today, rules } = data;
-  const on = taskActions(act, { onAsk: (task, n) => setAsk({ task, n }), onNote: setNote });
+  const on = {
+    ...taskActions(act, { onAsk: (task, n) => setAsk({ task, n }), onNote: setNote }),
+    onFocus: async (task) => setFocus(await startFocus(task, profile)),
+  };
   const row = (t, extra = {}) => <TaskRow key={t.id} task={t} today={today} busy={busy} {...on} {...extra} />;
   const used = { small: 0, medium: 0, big: 0 };
   plan.today.forEach((t) => { used[t.size]++; });
@@ -31,6 +36,9 @@ export function Today({ profile, data, error, busy, act }) {
       <p className="muted">
         {today} · big {used.big}/{limit.big} · medium {used.medium}/{limit.medium} · small {used.small}/{limit.small}
       </p>
+      {focus && focus.profile === profile && (
+        <FocusTimer session={focus} data={data} onEnd={(msg) => { setFocus(null); setNote(msg); }} />
+      )}
       {data.rulesBroken && <p className="error">rules.yaml has mistakes; see the Rules tab.</p>}
       {error && <p className="error">{error}</p>}
       {note && <p className="note" onClick={() => setNote('')}>{note}</p>}

@@ -6,6 +6,7 @@ import { readTasks } from '../core/tasks/taskFiles.js';
 import { planToday } from '../core/tasks/plan.js';
 import { loadProfileRules } from './profileRules.js';
 import { profileStore } from './profileStore.js';
+import { scheduleProfileNotifications } from './notifications.js';
 
 export function useProfile(folder, profile) {
   const [data, setData] = useState(null);
@@ -23,6 +24,7 @@ export function useProfile(folder, profile) {
         plan: planToday(rows, run.today, rules),
       });
       setError('');
+      scheduleProfileNotifications(store, rules, profile).catch(() => {}); // best effort
     } catch (e) {
       setError(e.message);
     }

@@ -46,6 +46,7 @@ export function TaskRow({ task, today, busy, paused, ...on }) {
             <button onClick={run(() => on.onResume(task))}>Resume</button>
           ) : (
             <>
+              {on.onFocus && <button onClick={run(() => on.onFocus(task))}>Focus 25 min</button>}
               <button onClick={run(() => on.onPostpone(task, addDays(today, 1)))}>Tomorrow</button>
               <button onClick={() => setMode('date')}>Pick date</button>
               <button onClick={run(() => on.onPause(task))}>Pause</button>

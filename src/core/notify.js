@@ -1,0 +1,47 @@
+// Which phone notifications to schedule for the next days. The UI hands
+// these to the LocalNotifications plugin; ids are stable, so re-planning
+// replaces rather than duplicates.
+import { addDays, toLocalDate } from './localDate.js';
+import { isScheduled } from './habits/stats.js';
+
+const REMINDER_TIME = '09:00';
+
+/** Stable positive 31-bit id from a key (FNV-1a). */
+export function notificationId(key) {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < key.length; i++) {
+    h ^= key.charCodeAt(i);
+    h = Math.imul(h, 0x01000193) >>> 0;
+  }
+  return (h & 0x7fffffff) || 1;
+}
+
+function at(date, hhmm) {
+  const [y, m, d] = date.split('-').map(Number);
+  const [hh, mm] = hhmm.split(':').map(Number);
+  return new Date(y, m - 1, d, hh, mm);
+}
+
+const isDate = (s) => { try { addDays(s, 0); return true; } catch { return false; } };
+
+/**
+ * @returns {{id: number, title: string, body: string, at: Date, profile: string}[]}
+ */
+export function planNotifications({ profile, rules, habits, reminders, now = new Date(), days = 7 }) {
+  const today = toLocalDate(now);
+  const out = [];
+  const add = (key, title, body, when) => {
+    if (when > now) out.push({ id: notificationId(`${profile}:${key}`), title, body, at: when, profile });
+  };
+  for (let i = 0; i < days; i++) {
+    const date = addDays(today, i);
+    const due = habits.filter((h) => isScheduled(h, date));
+    if (due.length) add(`habits:${date}`, 'Habits', `Mark today: ${due.map((h) => h.name).join(', ')}`, at(date, rules.habits.ask_reasons_at));
+    for (const r of reminders) {
+      const on = (r.on ?? '').trim();
+      if ((r.done ?? '').trim() || !isDate(on) || on !== date) continue;
+      add(`reminder:${r.title}:${date}`, 'Reminder', r.title, at(date, REMINDER_TIME));
+    }
+  }
+  return out.sort((a, b) => a.at - b.at);
+}
