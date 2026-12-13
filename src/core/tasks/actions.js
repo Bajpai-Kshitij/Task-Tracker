@@ -16,6 +16,13 @@ function checkSize(value, fallback) {
   return size;
 }
 
+function checkMinutes(value) {
+  const v = String(value ?? '').trim();
+  if (v === '') return '';
+  if (!/^[1-9]\d*$/.test(v)) throw new Error('minutes must be a whole number above 0');
+  return v;
+}
+
 function checkTitle(value) {
   const title = String(value ?? '').trim();
   if (!title) throw new Error('A task needs a title');
@@ -43,6 +50,7 @@ export async function addTask(store, rules, form, now = new Date(), random = Mat
     urgent: form.urgent ? 'true' : '',
     size: checkSize(form.size, rules.size.default),
     due: checkDate(form.due, 'due'),
+    minutes: checkMinutes(form.minutes),
     notes: String(form.notes ?? '').trim(),
   };
   const table = await readTasks(store);
@@ -59,6 +67,7 @@ const EDITABLE = {
   size: (v) => checkSize(v),
   due: (v) => checkDate(v, 'due'),
   show_from: (v) => checkDate(v, 'show_from'),
+  minutes: checkMinutes,
   notes: (v) => String(v ?? '').trim(),
 };
 

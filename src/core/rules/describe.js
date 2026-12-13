@@ -26,7 +26,9 @@ export function describeRules(rules) {
       section: 'Day',
       lines: [
         `A day starts at ${day.starts_at}; anything earlier counts as the day before.`,
-        `Today holds at most ${day.limit.big} big, ${day.limit.medium} medium and ${day.limit.small} small tasks.`,
+        day.plan === 'sizes'
+          ? `Today holds at most ${day.limit.big} big, ${day.limit.medium} medium and ${day.limit.small} small tasks.`
+          : `Today fills until its minutes are used: ${Object.entries(rules.time.budget).map(([d, m]) => `${d} ${m}`).join(', ')}. Small ${rules.time.minutes.small}, medium ${rules.time.minutes.medium}, big ${rules.time.minutes.big} minutes.`,
       ],
     },
     {

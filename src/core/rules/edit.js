@@ -9,12 +9,13 @@ const RESERVED = /^(true|false|null|yes|no|on|off|y|n|~)$/i;
 
 function format(value) {
   if (Array.isArray(value)) return `[${value.map(format).join(', ')}]`;
+  if (value && typeof value === 'object') return `{ ${Object.entries(value).map(([k, v]) => `${k}: ${format(v)}`).join(', ')} }`;
   if (typeof value === 'string') return /^[A-Za-z][A-Za-z0-9_.-]*$/.test(value) && !RESERVED.test(value) ? value : JSON.stringify(value);
   return String(value);
 }
 
 const formatKey = (k) => (/^[A-Za-z0-9_][A-Za-z0-9_. ()-]*$/.test(k) && !k.endsWith(' ') ? k : JSON.stringify(k));
-const flow = (obj) => `{ ${Object.entries(obj).map(([k, v]) => `${k}: ${format(v)}`).join(', ')} }`;
+const flow = (obj) => `{ ${Object.entries(obj).filter(([, v]) => v !== null && v !== undefined).map(([k, v]) => `${k}: ${format(v)}`).join(', ')} }`;
 const escape = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 /**

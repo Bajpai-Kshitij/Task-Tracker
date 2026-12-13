@@ -133,3 +133,13 @@ describe('dropTask', () => {
     expect((await rowsOf(store, 'recurring.csv'))[0].last_done).toBe('2026-12-08');
   });
 });
+
+describe('task minutes', () => {
+  it('can be set when adding or editing, and must be a positive number', async () => {
+    const { store, task } = await withTask({ minutes: '40' });
+    expect(task.minutes).toBe('40');
+    await updateTask(store, task.id, { minutes: '' });
+    expect((await tasksOf(store))[0].minutes).toBe('');
+    await expect(updateTask(store, task.id, { minutes: '-5' })).rejects.toThrow(/minutes/);
+  });
+});

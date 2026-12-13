@@ -1,7 +1,7 @@
 process.env.TZ = 'Asia/Kolkata';
 
 import { describe, it, expect } from 'vitest';
-import { readList, saveListRow, deleteListRow, readFeedItems, saveFeedItem, deleteFeedItem, setFeedItemDone, createFeed, readHistory, deleteHistoryRow, itemsFromTable, itemsFromText, itemsFromNotes, birthdayRows } from './lists.js';
+import { readList, saveListRow, deleteListRow, readFeedItems, saveFeedItem, deleteFeedItem, setFeedItemDone, createFeed, readHistory, deleteHistoryRow, itemsFromTable, itemsFromText, itemsFromNotes } from './lists.js';
 import { bringToToday } from '../tasks/actions.js';
 import { dailyRun } from '../dailyRun.js';
 import { storeWith, rulesFrom, rowsOf, seqRandom } from '../testing/fixtures.js';
@@ -12,14 +12,14 @@ const NOW = new Date('2026-12-08T03:30:00Z');
 describe('reminders and recurring lists', () => {
   it('reads rows with their index', async () => {
     const store = await storeWith({ 'reminders.csv': 'title,on\nPay fee,2026-12-20\n' });
-    expect(await readList(store, 'reminders')).toEqual([{ index: 0, row: { title: 'Pay fee', on: '2026-12-20', important: '', done: '' } }]);
+    expect(await readList(store, 'reminders')).toEqual([{ index: 0, row: { title: 'Pay fee', on: '2026-12-20', repeat: '', important: '', done: '' } }]);
   });
 
   it('adds and edits rows, validating them first', async () => {
     const store = await storeWith({});
     await saveListRow(store, rules, 'reminders', null, { title: 'Renew licence', on: '2026-12-20' });
     await saveListRow(store, rules, 'reminders', 0, { title: 'Renew licence', on: '2026-12-21', important: 'false' });
-    expect(await store.readText('reminders.csv')).toBe('title,on,important,done\nRenew licence,2026-12-21,false,\n');
+    expect(await store.readText('reminders.csv')).toBe('title,on,repeat,important,done\nRenew licence,2026-12-21,,false,\n');
     await expect(saveListRow(store, rules, 'reminders', null, { title: 'x', on: 'soon' })).rejects.toThrow(/date/);
     await expect(saveListRow(store, rules, 'recurring', null, { title: 'Gym', every: 'often' })).rejects.toThrow(/every/);
     await saveListRow(store, rules, 'recurring', null, { title: 'Gym', days: 'Mon Thu' });
@@ -126,20 +126,6 @@ describe('new lists from files', () => {
   });
 });
 
-describe('birthdays and anniversaries', () => {
-  it('turns contact events into yearly repeating rows, skipping ones already there', () => {
-    const events = [
-      { name: 'Asha', type: 'birthday', date: '1990-03-14' },
-      { name: 'Ravi', type: 'birthday', date: '--07-02' },
-      { name: 'Asha', type: 'anniversary', date: '2015-11-20' },
-      { name: 'Bad', type: 'birthday', date: 'soon' },
-    ];
-    expect(birthdayRows(events, [{ title: "Ravi's birthday" }])).toEqual([
-      { title: "Asha's birthday", yearly: '03-14', size: 'small', important: 'true' },
-      { title: "Asha's anniversary", yearly: '11-20', size: 'small', important: 'true' },
-    ]);
-  });
-});
 
 describe('lists from pattern notes', () => {
   it('makes each note a pattern and its checkboxes the items', () => {
@@ -238,5 +224,22 @@ describe('tasks that no longer fit a list\'s new settings', () => {
     expect(await removeTasks(store, ['t-1', 't-2'])).toBe(3);
     expect((await rowsOf(store, 'tasks.csv')).map((t) => t.id)).toEqual(['t-4']);
     expect(await store.readText('done.csv')).toBeNull();
+  });
+});
+
+describe('size per list', () => {
+  it('new items from a list use its size and minutes', async () => {
+    const r = rulesFrom('day:\n  starts_at: "00:00"\nfeeds:\n  impl.csv: { size: big, minutes: 120 }\n');
+    const store = await storeWith({ 'feeds/impl.csv': 'title\nBuild cache\n', 'feeds/s.csv': 'title\nArrays\n' });
+    await dailyRun(store, r, NOW, seqRandom());
+    expect((await rowsOf(store, 'tasks.csv')).map((t) => [t.title, t.size, t.minutes])).toEqual([['Build cache', 'big', '120'], ['Arrays', 'medium', '']]);
+  });
+
+  it('changing a list\'s size updates its open items', async () => {
+    const { applyListSize } = await import('./lists.js');
+    const store = await storeWith({ 'tasks.csv': 'id,title,status,size,minutes,source,ref\nt-1,A,todo,medium,,feed,impl.csv#A\nt-2,Revise: B,todo,small,,revise,impl.csv#B@1\nt-3,C,todo,medium,,feed,s.csv#C\n' });
+    const r = rulesFrom('feeds:\n  impl.csv: { size: small, minutes: 20 }\n');
+    expect(await applyListSize(store, r, 'impl.csv')).toBe(1);
+    expect((await rowsOf(store, 'tasks.csv')).map((t) => [t.id, t.size, t.minutes])).toEqual([['t-1', 'small', '20'], ['t-2', 'small', ''], ['t-3', 'medium', '']]);
   });
 });

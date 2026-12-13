@@ -5,6 +5,7 @@ import { planNotifications, notificationId } from '../core/notify.js';
 import { activeHabits } from '../core/habits/habits.js';
 import { readTable } from '../core/store/tables.js';
 import { REMINDERS_FILE } from '../core/sources.js';
+import { readAway } from '../core/away.js';
 
 const native = () => Capacitor.isNativePlatform();
 
@@ -21,7 +22,8 @@ export async function scheduleProfileNotifications(store, rules, profile) {
   if ((await LocalNotifications.checkPermissions()).display !== 'granted') return;
   const habits = await activeHabits(store);
   const reminders = (await readTable(store, REMINDERS_FILE, [])).rows;
-  const plan = planNotifications({ profile, rules, habits, reminders });
+  const away = await readAway(store).catch(() => []);
+  const plan = planNotifications({ profile, rules, habits, reminders, away });
   const { notifications: pending } = await LocalNotifications.getPending();
   const mine = pending.filter((n) => n.extra?.profile === profile && n.extra?.kind !== 'focus');
   if (mine.length) await LocalNotifications.cancel({ notifications: mine.map((n) => ({ id: n.id })) });

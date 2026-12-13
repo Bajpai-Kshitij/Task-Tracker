@@ -4,7 +4,7 @@ import { addTask } from '../../core/tasks/actions.js';
 export function Capture({ profile, data, act, onClose }) {
   const { rules } = data;
   const [form, setForm] = useState({
-    title: '', important: rules.importance.default, urgent: false, size: rules.size.default, due: '', notes: '', from: '',
+    title: '', important: rules.importance.default, urgent: false, size: rules.size.default, minutes: '', due: '', notes: '', from: '',
   });
   const set = (k) => (e) => setForm({ ...form, [k]: e.target.type === 'checkbox' ? e.target.checked : e.target.value });
 
@@ -24,6 +24,7 @@ export function Capture({ profile, data, act, onClose }) {
           <button key={s} className={form.size === s ? 'on' : ''} onClick={() => setForm({ ...form, size: s })}>{s}</button>
         ))}
       </div>
+      <label className="field">Minutes (optional; empty = {rules.time.minutes[form.size]} for {form.size})<input inputMode="numeric" value={form.minutes} onChange={set('minutes')} /></label>
       <label><input type="checkbox" checked={form.important} onChange={set('important')} /> Important</label>
       <label><input type="checkbox" checked={form.urgent} onChange={set('urgent')} /> Urgent</label>
       <label>Due <input type="date" value={form.due} onChange={set('due')} /></label>

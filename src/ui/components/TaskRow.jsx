@@ -10,7 +10,7 @@ export function Badges({ task }) {
   return (
     <span className="badges">
       <span className={`badge q${task.quadrant}`}>{Q_LABEL[task.quadrant]}</span>
-      <span className="badge">{SIZE_LABEL[task.size]}</span>
+      <span className="badge">{SIZE_LABEL[task.size]}{task.cost ? ` · ${task.cost} min` : ''}</span>
       {task.due && <span className={`badge ${task.overdue ? 'late' : ''}`}>{task.overdue ? 'overdue ' : 'due '}{task.due.slice(5)}</span>}
       {task.source && task.source !== 'manual' && <span className="badge">{task.source}</span>}
     </span>
@@ -52,7 +52,7 @@ export function TaskRow({ task, today, busy, kind = 'today', focusChoices, focus
           {kind === 'today' && on.onFocus && <button onClick={() => setMode('focus')}>Focus</button>}
           {kind !== 'paused' && <button onClick={run(() => on.onPostpone(task, addDays(today, 1)))}>Tomorrow</button>}
           {kind !== 'paused' && <button onClick={() => setMode('date')}>Date…</button>}
-          <button onClick={() => { setEdit({ title: task.title, notes: task.notes ?? '', size: task.size, due: task.due ?? '', important: task.important !== 'false' }); setMode('edit'); }}>Edit</button>
+          <button onClick={() => { setEdit({ title: task.title, notes: task.notes ?? '', size: task.size, minutes: task.minutes ?? '', due: task.due ?? '', important: task.important !== 'false' }); setMode('edit'); }}>Edit</button>
           <button className="icon-only" aria-label="More" onClick={() => setMode('more')}><MoreIcon /></button>
         </div>
       )}
@@ -110,6 +110,7 @@ export function TaskRow({ task, today, busy, kind = 'today', focusChoices, focus
               ))}
             </div>
           </div>
+          <label className="field">Minutes (empty = by size)<input inputMode="numeric" value={edit.minutes} onChange={(e) => setEdit({ ...edit, minutes: e.target.value })} /></label>
           <label className="check"><input type="checkbox" checked={edit.important} onChange={(e) => setEdit({ ...edit, important: e.target.checked })} /> Important</label>
           <label className="field">Due date<input type="date" value={edit.due} onChange={(e) => setEdit({ ...edit, due: e.target.value })} /></label>
           <label className="field">Notes<textarea rows={2} value={edit.notes} onChange={(e) => setEdit({ ...edit, notes: e.target.value })} /></label>

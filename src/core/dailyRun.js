@@ -10,6 +10,7 @@ import { readTable } from './store/tables.js';
 import { DONE_COLUMNS, DONE_FILE } from './tasks/taskFiles.js';
 import { classify } from './tasks/plan.js';
 import { daysBetween } from './localDate.js';
+import { awayOn, readAway } from './away.js';
 
 const naturalOrder = (a, b) => a.localeCompare(b, 'en', { numeric: true });
 
@@ -18,10 +19,12 @@ const naturalOrder = (a, b) => a.localeCompare(b, 'en', { numeric: true });
  * @param {object} rules from loadRules
  * @param {Date} [now]
  * @param {() => number} [random]
- * @returns {Promise<{today: string, added: object[], paused: object[], problems: string[]}>}
+ * @returns {Promise<{today: string, added: object[], paused: object[], problems: string[], away: object|null}>}
  */
 export async function dailyRun(store, rules, now = new Date(), random = Math.random) {
   const today = toLocalDate(now, rules.day.starts_at);
+  const away = awayOn(await readAway(store).catch(() => []), today);
+  if (away) return { today, added: [], paused: [], problems: [], away };
   const table = await readTasks(store);
   const ctx = { today, table, random };
   const problems = [];
@@ -38,7 +41,7 @@ export async function dailyRun(store, rules, now = new Date(), random = Math.ran
 
   const paused = pauseStale(table.rows, today, rules);
   if (added.length || paused.length || ctx.changed) await writeTasks(store, table);
-  return { today, added, paused, problems: problems.sort(naturalOrder) };
+  return { today, added, paused, problems: problems.sort(naturalOrder), away: null };
 }
 
 /** Quadrant 4 tasks (not important, not urgent) go quiet after N days. */

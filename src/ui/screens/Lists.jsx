@@ -5,8 +5,8 @@
 //   Finished  → done.csv (history; rows can be deleted for good)
 import { useCallback, useEffect, useState } from 'react';
 import {
-  birthdayRows, createFeed, deleteFeed, deleteFeedItem, deleteHistoryRow, deleteListRow, itemsFromNotes, itemsFromTable, itemsFromText,
-  readFeedItems, readHistory, readList, removeTasks, saveFeedItem, saveListRow, setFeedItemDone, tasksOutOfStep,
+  createFeed, deleteFeed, deleteFeedItem, deleteHistoryRow, deleteListRow, itemsFromNotes, itemsFromTable, itemsFromText,
+  applyListSize, readFeedItems, readHistory, readList, removeTasks, saveFeedItem, saveListRow, setFeedItemDone, tasksOutOfStep,
 } from '../../core/lists/lists.js';
 import { readXlsx } from '../../core/lists/xlsx.js';
 import { parseCsv } from '../../core/csv.js';
@@ -47,7 +47,7 @@ async function itemsFromPickedFile(today) {
 
 function ListSettings({ store, file, rules, onSaved, onDeleted, onClose, run }) {
   const rule = feedRule(rules, file);
-  const [v, setV] = useState({ onToday: rule.per_day > 0, perDay: String(rule.per_day || 1) });
+  const [v, setV] = useState({ onToday: rule.per_day > 0, perDay: String(rule.per_day || 1), size: rule.size ?? rules.size.default, minutes: rule.minutes ? String(rule.minutes) : '' });
   const [rev, setRev] = useState(() => revisionFromRule(rule, revisionMethod(rules, file)));
   const [stale, setStale] = useState(null); // open tasks the new settings would not create
 
@@ -77,6 +77,10 @@ function ListSettings({ store, file, rules, onSaved, onDeleted, onClose, run }) 
       <h3>{prettyFeed(file)} settings</h3>
       <label className="check"><input type="checkbox" checked={v.onToday} onChange={(e) => setV({ ...v, onToday: e.target.checked })} /> Add items to Today</label>
       <label className="field">Items on Today at a time<input inputMode="numeric" value={v.perDay} disabled={!v.onToday} onChange={(e) => setV({ ...v, perDay: e.target.value })} /></label>
+      <div className="field">Item size
+        <div className="sizes">{['small', 'medium', 'big'].map((s) => <button key={s} className={v.size === s ? 'on' : ''} onClick={() => setV({ ...v, size: s })}>{s}</button>)}</div>
+      </div>
+      <label className="field">Minutes per item (empty = {rules.time.minutes[v.size]} for {v.size})<input inputMode="numeric" value={v.minutes} onChange={(e) => setV({ ...v, minutes: e.target.value })} /></label>
       <RevisionPicker value={rev} onChange={setRev} />
       <div className="chips end">
         <button className="danger" onClick={async () => {
@@ -90,9 +94,16 @@ function ListSettings({ store, file, rules, onSaved, onDeleted, onClose, run }) 
         <button className="primary" onClick={async () => {
           let found = [];
           const ok = await run(async () => {
-            await saveFeedSettings(store, file, { per_day: v.onToday ? Math.max(1, parseInt(v.perDay, 10) || 1) : 0, ...revisionSettings(rev) });
+            const minutes = parseInt(v.minutes, 10);
+            await saveFeedSettings(store, file, {
+              per_day: v.onToday ? Math.max(1, parseInt(v.perDay, 10) || 1) : 0, size: v.size,
+              minutes: minutes > 0 ? minutes : null, ...revisionSettings(rev),
+            });
             const { rules: next } = parseRules((await store.readText(RULES_FILE)) ?? '');
-            if (next) found = tasksOutOfStep((await readTasks(store)).rows, next, file);
+            if (next) {
+              await applyListSize(store, next, file);
+              found = tasksOutOfStep((await readTasks(store)).rows, next, file);
+            }
           });
           if (ok && found.length) setStale(found);
           else if (ok) onSaved();
@@ -258,13 +269,18 @@ function RepeatForm({ initial, onSave, onDelete, onClose }) {
   );
 }
 
+const REPEATS = [['', 'Once'], ['yearly', 'Every year'], ['monthly', 'Every month'], ['weekly', 'Every week']];
+
 function ReminderForm({ initial, onSave, onDelete, onClose }) {
-  const [v, setV] = useState({ title: '', on: '', size: 'small', important: '', ...initial });
+  const [v, setV] = useState({ title: '', on: '', repeat: '', size: 'small', important: '', ...initial });
   return (
     <div className="sheet">
       <h3>{initial ? 'Edit' : 'New'} reminder</h3>
       <label className="field">Title<input autoFocus value={v.title} onChange={(e) => setV({ ...v, title: e.target.value })} /></label>
-      <label className="field">On<input type="date" value={v.on} onChange={(e) => setV({ ...v, on: e.target.value })} /></label>
+      <div className="field">Repeats
+        <div className="tabs wrap">{REPEATS.map(([k, label]) => <button key={k} className={(v.repeat || '') === k ? 'on' : ''} onClick={() => setV({ ...v, repeat: k })}>{label}</button>)}</div>
+      </div>
+      <label className="field">{v.repeat ? 'First date' : 'On'}<input type="date" value={v.on} onChange={(e) => setV({ ...v, on: e.target.value })} /></label>
       <div className="field">How big
         <div className="sizes">{['small', 'medium', 'big'].map((s) => <button key={s} className={(v.size || 'small') === s ? 'on' : ''} onClick={() => setV({ ...v, size: s })}>{s}</button>)}</div>
       </div>
@@ -273,33 +289,15 @@ function ReminderForm({ initial, onSave, onDelete, onClose }) {
       <div className="chips end">
         {onDelete && <button className="danger" onClick={onDelete}>Delete</button>}
         <button onClick={onClose}>Cancel</button>
-        <button className="primary" onClick={() => onSave({ title: v.title, on: v.on, size: v.size, important: v.important })}>Save</button>
+        <button className="primary" onClick={() => onSave({ title: v.title, on: v.on, repeat: v.repeat, size: v.size, important: v.important })}>Save</button>
       </div>
     </div>
   );
 }
 
-function BirthdayImport({ rows, onAdd, onClose }) {
-  const [picked, setPicked] = useState(() => new Set(rows.map((r) => r.title)));
-  return (
-    <div className="sheet">
-      <h3>Birthdays and anniversaries</h3>
-      <p className="muted small">From your phone's contacts. Each becomes a yearly repeating task.</p>
-      {rows.length === 0 && <p className="muted">None found that are not already added.</p>}
-      <ul className="list">
-        {rows.map((r) => (
-          <li key={r.title} className="item-row">
-            <input type="checkbox" checked={picked.has(r.title)} onChange={() => { const n = new Set(picked); n.has(r.title) ? n.delete(r.title) : n.add(r.title); setPicked(n); }} />
-            <span className="grow">{r.title}</span><span className="muted small">{r.yearly}</span>
-          </li>
-        ))}
-      </ul>
-      <div className="chips end">
-        <button onClick={onClose}>Cancel</button>
-        <button className="primary" disabled={picked.size === 0} onClick={() => onAdd(rows.filter((r) => picked.has(r.title)))}>Add {picked.size}</button>
-      </div>
-    </div>
-  );
+function describeReminder(r) {
+  const when = { yearly: `every year on ${r.on.slice(5)}`, monthly: `every month on day ${Number(r.on.slice(8))}`, weekly: 'every week' }[r.repeat] ?? r.on;
+  return `${when}${r.done ? ` · done ${r.done}` : ''}${r.repeat && r.last_done ? ` · last ${r.last_done}` : ''}`;
 }
 
 function describeRepeat(r) {
@@ -315,7 +313,6 @@ export function Lists({ data, error: loadError, reload: reloadProfile, folder })
   const [openFeed, setOpenFeed] = useState(null);
   const [form, setForm] = useState(null);
   const [newList, setNewList] = useState(false);
-  const [birthdays, setBirthdays] = useState(null);
   const [error, setError] = useState('');
   const [toast, setToast] = useToast();
   const store = data?.store;
@@ -381,18 +378,12 @@ export function Lists({ data, error: loadError, reload: reloadProfile, folder })
 
       {rows && (tab === 'reminders' || tab === 'recurring') && (
         <>
-          {tab === 'recurring' && (
-            <button className="wide" onClick={() => run(async () => {
-              const { events } = await TaskFolder.readContactEvents();
-              setBirthdays(birthdayRows(events, rows.map((r) => r.row)));
-            })}>🎂 Import birthdays and anniversaries from contacts</button>
-          )}
           <ul className="list">
             {rows.map(({ index, row }) => (
               <li key={index} onClick={() => setForm({ index, row })}>
                 <div className="grow">
                   <div className={row.done ? 'struck' : ''}>{row.title}</div>
-                  <div className="muted small">{tab === 'reminders' ? `${row.on}${row.done ? ` · done ${row.done}` : ''}` : describeRepeat(row)} · {row.size || 'small'}</div>
+                  <div className="muted small">{tab === 'reminders' ? describeReminder(row) : describeRepeat(row)} · {row.size || 'small'}</div>
                 </div>
               </li>
             ))}
@@ -432,14 +423,7 @@ export function Lists({ data, error: loadError, reload: reloadProfile, folder })
         <NewList store={store} root={createFolderStore(TaskFolder, folder.uri)} today={data.today} run={run} onClose={() => setNewList(false)}
           onCreated={(file) => { setNewList(false); reloadProfile(); reload(); setOpenFeed(file); }} />
       )}
-      {birthdays && (
-        <BirthdayImport rows={birthdays} onClose={() => setBirthdays(null)}
-          onAdd={async (picked) => {
-            const ok = await run(async () => { for (const r of picked) await saveListRow(store, data.rules, 'recurring', null, r); });
-            if (ok) { setBirthdays(null); setToast(`Added ${picked.length}.`); reload(); }
-          }} />
-      )}
-      {tab !== 'done' && !form && !newList && !birthdays && (
+      {tab !== 'done' && !form && !newList && (
         <button className="fab" aria-label="Add" onClick={() => (tab === 'lists' ? setNewList(true) : setForm({ index: null, row: null }))}><PlusIcon /></button>
       )}
     </section>

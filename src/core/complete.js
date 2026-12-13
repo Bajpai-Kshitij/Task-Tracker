@@ -10,7 +10,7 @@ import { addDays, toLocalDate } from './localDate.js';
 import { feedRule, revisionMethod } from './rules/rules.js';
 import { appendDone, makeTask, parseRef, readTasks, writeTasks } from './tasks/taskFiles.js';
 import { markFeedDone, topUpFeed } from './feeds/feeds.js';
-import { markListRow, RECURRING_FILE, REMINDERS_FILE } from './sources.js';
+import { markListRow, markReminderDone, RECURRING_FILE } from './sources.js';
 
 function addRevision(title, file, key, round, showFrom, rules, ctx) {
   const task = makeTask({
@@ -43,7 +43,7 @@ async function settle(store, rules, task, outcome, ctx, out) {
   } else if (task.source === 'recurring') {
     await markListRow(store, RECURRING_FILE, parseRef(task.ref).key, 'last_done', today);
   } else if (task.source === 'reminder') {
-    await markListRow(store, REMINDERS_FILE, parseRef(task.ref).key, 'done', today);
+    await markReminderDone(store, parseRef(task.ref).key, today);
   } else if (task.source === 'part' && task.parent && !table.rows.some((t) => t.parent === task.parent)) {
     const index = table.rows.findIndex((t) => t.id === task.parent);
     if (index >= 0) {

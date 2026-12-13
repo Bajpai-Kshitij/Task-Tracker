@@ -3,6 +3,8 @@
 // replaces rather than duplicates.
 import { addDays, toLocalDate } from './localDate.js';
 import { isScheduled } from './habits/stats.js';
+import { reminderOccursOn } from './sources.js';
+import { awayOn } from './away.js';
 
 
 /** Stable positive 31-bit id from a key (FNV-1a). */
@@ -26,7 +28,7 @@ const isDate = (s) => { try { addDays(s, 0); return true; } catch { return false
 /**
  * @returns {{id: number, title: string, body: string, at: Date, profile: string}[]}
  */
-export function planNotifications({ profile, rules, habits, reminders, now = new Date(), days = 7 }) {
+export function planNotifications({ profile, rules, habits, reminders, now = new Date(), days = 7, away = [] }) {
   const today = toLocalDate(now);
   const out = [];
   const add = (key, title, body, when) => {
@@ -34,11 +36,14 @@ export function planNotifications({ profile, rules, habits, reminders, now = new
   };
   for (let i = 0; i < days; i++) {
     const date = addDays(today, i);
+    if (awayOn(away, date)) continue;
     const due = rules.notifications.habits ? habits.filter((h) => isScheduled(h, date)) : [];
     if (due.length) add(`habits:${date}`, 'Habits', `Mark today: ${due.map((h) => h.name).join(', ')}`, at(date, rules.habits.ask_reasons_at));
     for (const r of rules.notifications.reminders_at ? reminders : []) {
       const on = (r.on ?? '').trim();
-      if ((r.done ?? '').trim() || !isDate(on) || on !== date) continue;
+      const repeat = (r.repeat ?? '').trim();
+      if (!isDate(on)) continue;
+      if (repeat ? !reminderOccursOn(repeat, on, date) || (r.last_done ?? '').trim() === date : (r.done ?? '').trim() || on !== date) continue;
       add(`reminder:${r.title}:${date}`, 'Reminder', r.title, at(date, rules.notifications.reminders_at));
     }
   }

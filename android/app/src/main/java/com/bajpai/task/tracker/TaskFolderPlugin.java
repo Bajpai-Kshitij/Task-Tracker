@@ -1,6 +1,5 @@
 package com.bajpai.task.tracker;
 
-import android.Manifest;
 import android.app.Activity;
 import android.content.ContentResolver;
 import android.content.Intent;
@@ -17,10 +16,7 @@ import com.getcapacitor.Plugin;
 import com.getcapacitor.PluginCall;
 import com.getcapacitor.PluginMethod;
 import com.getcapacitor.annotation.ActivityCallback;
-import com.getcapacitor.PermissionState;
 import com.getcapacitor.annotation.CapacitorPlugin;
-import com.getcapacitor.annotation.Permission;
-import com.getcapacitor.annotation.PermissionCallback;
 
 import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
@@ -32,10 +28,7 @@ import java.nio.charset.StandardCharsets;
  * Paths are relative ("feeds/study.csv"); folders are created as needed.
  * JS side: src/native/folderStore.js. Test double: src/native/testing/fakeTaskFolder.js.
  */
-@CapacitorPlugin(
-    name = "TaskFolder",
-    permissions = { @Permission(alias = "contacts", strings = { Manifest.permission.READ_CONTACTS }) }
-)
+@CapacitorPlugin(name = "TaskFolder")
 public class TaskFolderPlugin extends Plugin {
 
     // octet-stream stops the provider from appending ".txt" to names like "x.md".
@@ -379,56 +372,6 @@ public class TaskFolderPlugin extends Plugin {
                 call.reject(e.getMessage(), e.code);
             } catch (Throwable t) {
                 call.reject("Could not read file: " + t.getMessage(), "IO_ERROR");
-            }
-        });
-    }
-
-    // ------------------------------------- contacts: birthdays, anniversaries
-
-    /** Birthdays and anniversaries saved on contacts (Google contacts sync here). */
-    @PluginMethod
-    public void readContactEvents(PluginCall call) {
-        if (getPermissionState("contacts") != PermissionState.GRANTED) {
-            requestPermissionForAlias("contacts", call, "contactsPermissionCallback");
-            return;
-        }
-        loadContactEvents(call);
-    }
-
-    @PermissionCallback
-    private void contactsPermissionCallback(PluginCall call) {
-        if (getPermissionState("contacts") == PermissionState.GRANTED) loadContactEvents(call);
-        else call.reject("Contacts permission was not given", "PERMISSION_DENIED");
-    }
-
-    private void loadContactEvents(PluginCall call) {
-        getBridge().execute(() -> {
-            JSArray events = new JSArray();
-            String[] projection = {
-                android.provider.ContactsContract.Data.DISPLAY_NAME,
-                android.provider.ContactsContract.CommonDataKinds.Event.START_DATE,
-                android.provider.ContactsContract.CommonDataKinds.Event.TYPE,
-                android.provider.ContactsContract.CommonDataKinds.Event.LABEL,
-            };
-            String where = android.provider.ContactsContract.Data.MIMETYPE + " = ?";
-            String[] args = { android.provider.ContactsContract.CommonDataKinds.Event.CONTENT_ITEM_TYPE };
-            try (Cursor c = resolver().query(android.provider.ContactsContract.Data.CONTENT_URI, projection, where, args, null)) {
-                while (c != null && c.moveToNext()) {
-                    int type = c.isNull(2) ? 0 : c.getInt(2);
-                    String kind = type == android.provider.ContactsContract.CommonDataKinds.Event.TYPE_BIRTHDAY ? "birthday"
-                        : type == android.provider.ContactsContract.CommonDataKinds.Event.TYPE_ANNIVERSARY ? "anniversary"
-                        : (c.getString(3) != null ? c.getString(3) : "special day");
-                    JSObject e = new JSObject();
-                    e.put("name", c.getString(0));
-                    e.put("date", c.getString(1));
-                    e.put("type", kind);
-                    events.put(e);
-                }
-                JSObject ret = new JSObject();
-                ret.put("events", events);
-                call.resolve(ret);
-            } catch (Throwable t) {
-                call.reject("Could not read contacts: " + t.getMessage(), "IO_ERROR");
             }
         });
     }

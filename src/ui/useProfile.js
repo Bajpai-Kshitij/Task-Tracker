@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { dailyRun } from '../core/dailyRun.js';
 import { readTasks } from '../core/tasks/taskFiles.js';
 import { planToday } from '../core/tasks/plan.js';
+import { readAway } from '../core/away.js';
 import { loadProfileRules } from './profileRules.js';
 import { profileStore } from './profileStore.js';
 import { scheduleProfileNotifications } from './notifications.js';
@@ -19,9 +20,10 @@ export function useProfile(folder, profile) {
       const { rules, errors } = await loadProfileRules(store, profile);
       const run = await dailyRun(store, rules);
       const { rows } = await readTasks(store);
+      const away = await readAway(store).catch(() => []);
       setData({
-        store, rules, rows, today: run.today, problems: run.problems, rulesBroken: errors.length > 0,
-        plan: planToday(rows, run.today, rules),
+        store, rules, rows, away, today: run.today, problems: run.problems, rulesBroken: errors.length > 0,
+        plan: planToday(rows, run.today, rules, away),
       });
       setError('');
       scheduleProfileNotifications(store, rules, profile).catch(() => {}); // best effort

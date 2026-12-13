@@ -115,7 +115,7 @@ export async function topUpFeed(store, rules, name, ctx, problems) {
 
   const added = picks.slice(0, need).map((item) => makeTask({
     title: item.title, source: 'feed', ref: `${name}#${item.key}`,
-    important: rule.important, size: rules.size.default,
+    important: rule.important, size: rule.size ?? rules.size.default, minutes: rule.minutes ? String(rule.minutes) : '',
   }, ctx));
   ctx.table.rows.push(...added);
   return added;

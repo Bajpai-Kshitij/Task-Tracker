@@ -3,7 +3,7 @@ import { classify, planToday } from './plan.js';
 import { rulesFrom } from '../testing/fixtures.js';
 
 const TODAY = '2026-12-08';
-const rules = rulesFrom('');
+const rules = rulesFrom('day:\n  plan: sizes\n');
 let n = 0;
 const task = (fields) => ({
   id: `t-${String(n++).padStart(8, '0')}`, title: fields.title ?? `task ${n}`, status: 'todo',
@@ -22,13 +22,13 @@ describe('classify (Eisenhower)', () => {
 
   it('treats overdue as urgent and the urgency window as configurable', () => {
     expect(classify(task({ due: '2026-12-01' }), TODAY, rules)).toMatchObject({ quadrant: 1, overdue: true });
-    const strict = rulesFrom('day:\n  urgent_within_days: 0\n');
+    const strict = rulesFrom('day:\n  plan: sizes\n  urgent_within_days: 0\n');
     expect(classify(task({ due: TODAY }), TODAY, strict).urgent).toBe(true);
     expect(classify(task({ due: '2026-12-09' }), TODAY, strict).urgent).toBe(false);
   });
 
   it('uses the rules default when important is blank', () => {
-    const notByDefault = rulesFrom('importance:\n  default: false\n');
+    const notByDefault = rulesFrom('day:\n  plan: sizes\nimportance:\n  default: false\n');
     expect(classify(task({ important: '' }), TODAY, notByDefault).quadrant).toBe(4);
   });
 });
@@ -88,5 +88,45 @@ describe('planToday (1-3-5 rule)', () => {
   it('treats a missing or odd size as the default size', () => {
     const plan = planToday([task({ title: 'x', size: '' }), task({ title: 'y', size: 'huge' })], TODAY, rules);
     expect(plan.today.map((t) => t.size)).toEqual(['medium', 'medium']);
+  });
+});
+
+describe('planToday (time budget)', () => {
+  const budget = rulesFrom('time:\n  minutes: { small: 15, medium: 45, big: 90 }\n  budget: { Mon: 60, Tue: 120, Wed: 0, Thu: 60, Fri: 60, Sat: 240, Sun: 240 }\n');
+  // 2026-12-08 is a Tuesday: 120 minutes
+
+  it('fills Today in matrix order until the day\'s minutes are used', () => {
+    const tasks = [
+      task({ title: 'Q2 big', size: 'big' }),
+      task({ title: 'Q1 medium', due: TODAY }),
+      task({ title: 'Q2 small', size: 'small' }),
+      task({ title: 'Q3 small', size: 'small', important: 'false', urgent: 'true' }),
+    ];
+    const plan = planToday(tasks, TODAY, budget);
+    expect(titles(plan.today).sort()).toEqual(['Q1 medium', 'Q2 small', 'Q3 small']);
+    expect(titles(plan.notToday)).toEqual(['Q2 big']);
+    expect(plan.minutes).toEqual({ used: 75, budget: 120 });
+  });
+
+  it('uses a task\'s own minutes over its size', () => {
+    const plan = planToday([task({ title: 'Long read', size: 'small', minutes: '100' }), task({ title: 'Other', size: 'small' })], TODAY, budget);
+    expect(plan.minutes.used).toBe(115);
+  });
+
+  it('still shows one task when the first is bigger than the whole day', () => {
+    const plan = planToday([task({ title: 'Huge', minutes: '300', due: TODAY }), task({ title: 'Next', size: 'small' })], TODAY, budget);
+    expect(titles(plan.today)).toEqual(['Huge']);
+  });
+
+  it('plans nothing on a day with no time', () => {
+    const plan = planToday([task({ title: 'A', size: 'small' })], '2026-12-09', budget);
+    expect(plan.today).toEqual([]);
+    expect(plan.minutes).toEqual({ used: 0, budget: 0 });
+  });
+
+  it('plans nothing while away', () => {
+    const plan = planToday([task({ title: 'A', size: 'small' })], TODAY, budget, [{ from: '2026-12-07', to: '2026-12-10', note: 'Goa' }]);
+    expect(plan.today).toEqual([]);
+    expect(plan.away).toEqual({ from: '2026-12-07', to: '2026-12-10', note: 'Goa' });
   });
 });

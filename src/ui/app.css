@@ -239,3 +239,9 @@ button.wide { width: 100%; margin-bottom: 10px; display: flex; gap: 8px; align-i
 .box .link.small { font-size: 0.8em; margin-top: 4px; }
 .tabs.wrap { flex-wrap: wrap; overflow: visible; }
 .note-link { margin-top: 6px; font-size: 0.85em; }
+.week-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px; margin: 6px 0; }
+.week-grid.three { grid-template-columns: repeat(3, 1fr); }
+.week-grid.two { grid-template-columns: repeat(2, 1fr); }
+.week-grid label { display: flex; flex-direction: column; gap: 2px; font-size: 0.75em; color: var(--muted); text-align: center; }
+.week-grid input { text-align: center; padding: 8px 2px; color: var(--text); }
+.card.away { border-left: 4px solid var(--blue); }

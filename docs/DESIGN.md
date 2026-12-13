@@ -18,7 +18,8 @@ Status: agreed design, ready to build.
 | Notes | Shared by all profiles in `TaskTracker/notes/`; `notes/Personal/` and `notes/Work/` hold profile notes, anything else is unfiled. Folders, Markdown notes with a list toolbar (Enter continues lists), and any other file (CSV shown as a table; PDF, Excel … open in their own apps). Import a file or a folder, paste text, open Samsung Notes. |
 | Passwords | **Out of scope.** |
 | Importance | **Everything starts important**; you tap to lower it. |
-| Daily limit | **1-3-5 rule**: max 1 big, 3 medium and 5 small tasks. Capture asks only for size (one tap, default medium). |
+| Daily limit | **Time budget** (default): each profile has minutes per weekday (`time.budget`); a task costs its own `minutes`, else its size's minutes (`time.minutes`: small 15 / medium 45 / big 90). Today fills in matrix order until the budget is used; a task bigger than the whole day still goes on an empty Today. `day.plan: sizes` switches back to the **1-3-5 rule**. Lists can set item `size` and `minutes`. |
+| Away | `away.csv` per profile (from, to, note), set in Settings (optionally for both profiles). On away days nothing is added, Today is empty, habits are not due (scores and streaks unharmed) and there are no habit or reminder alerts. |
 | Revision | **Chosen per list** (when created, or in its ⚙ settings), saved in `rules.yaml` as `revision:`. **Off**; **Spaced** (`revise_after_days`, presets 1-3-7-21 / 1-3-5-7 / 1-7-30-90 or custom: "Revise: X" after those days); **Random mix** (`mix_every_days`: one random finished item comes back as "Re-solve: X", interleaving topics); **Pattern practice** (`pattern_after_days`: once every item of a pattern — Markdown heading or `pattern` column — is done, one comes back as "Re-solve (Pattern): X" with a link to the pattern note). A list can be built from a notes folder: each note is a pattern, its checkboxes the items. Each round is counted from when the previous one was done. Revisions are ordinary tasks hidden until their `show_from` date. Configurable per feed. |
 | Work profile | Shows only when you switch to it by hand. |
 | Stack | Capacitor 6, React 18, Vite, Vitest, plain JS. Folder access uses the Android folder picker, as in Expense Tracker. |
@@ -76,8 +77,8 @@ The rules for these files:
 |---|---|
 | `tasks.csv` | `id,title,status,important,urgent,due,show_from,size,source,ref,created,postponed,notes`. `ref` says where a task came from, e.g. `study.csv#12`, `study.csv#12@2` (revision round 2), `recurring.csv#Gym`. |
 | `done.csv` | `id,title,source,created,done,outcome` (outcome: done / dropped) |
-| `recurring.csv` | `title` plus one of `every` (days), `days` (`Mon Wed Fri`), `monthly` (`4` or `1 15`), `yearly` (`12-25`); `important`, `size` (small by default), `last_done`, optional `id`. Due on its day, so it lands in Do first / Quick. Birthdays and anniversaries can be imported from contacts as yearly rows. |
-| `reminders.csv` | `title,on,important,done`, optional `id` |
+| `recurring.csv` | `title` plus one of `every` (days), `days` (`Mon Wed Fri`), `monthly` (`4` or `1 15`), `yearly` (`12-25`); `important`, `size` (small by default), `last_done`, optional `id`. Due on its day, so it lands in Do first / Quick. |
+| `reminders.csv` | `title,on,repeat,important,size,done`, optional `id`, `last_done`. `repeat`: empty (once) / `yearly` / `monthly` / `weekly`; a repeating reminder shows on each occurrence (due that day) and records `last_done` when done. |
 | `feeds/*.csv` | `title` required. Optional: `notes`, `link`, `done`. The app fills in `done` with the date. |
 | `feeds/*.md` | Each `- [ ] item` line is one feed item. The app ticks it `- [x]` when done. |
 | `habits/habits.csv` | `id,name,days,created,archived` (`days` empty = every day, or `Mon Wed Fri`) |

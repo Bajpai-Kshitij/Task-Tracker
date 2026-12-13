@@ -71,13 +71,16 @@ export function Today({ profile, data, error, busy, act }) {
   const used = { small: 0, medium: 0, big: 0 };
   plan.today.forEach((t) => { used[t.size]++; });
   const { limit } = rules.day;
+  const capacity = plan.minutes
+    ? `${plan.minutes.used} of ${plan.minutes.budget} min`
+    : `B ${used.big}/${limit.big} · M ${used.medium}/${limit.medium} · S ${used.small}/${limit.small}`;
   const pickView = (v) => { localStorage.setItem(VIEW_KEY, v); setView(v); };
   const open = [...plan.today, ...plan.notToday];
 
   return (
     <section>
       <div className="toolbar">
-        <span className="muted small">{today} · B {used.big}/{limit.big} · M {used.medium}/{limit.medium} · S {used.small}/{limit.small}</span>
+        <span className="muted small">{today} · {capacity}</span>
         <div className="segmented">
           <button className={view === 'list' ? 'on' : ''} aria-label="Today list" onClick={() => pickView('list')}><ListIcon /></button>
           <button className={view === 'matrix' ? 'on' : ''} aria-label="Matrix" onClick={() => pickView('matrix')}><GridIcon /></button>
@@ -88,6 +91,13 @@ export function Today({ profile, data, error, busy, act }) {
       {focus && focus.profile === profile && (
         <FocusTimer session={focus} data={data} onEnd={(msg) => { setFocus(null); setNote(msg); }} />
       )}
+      {plan.away && (
+        <div className="card away">
+          <b>Away until {plan.away.to}</b>{plan.away.note && <span className="muted"> · {plan.away.note}</span>}
+          <p className="muted small">Nothing is planned and habits are not due. Change it in Settings → Away.</p>
+        </div>
+      )}
+      {plan.minutes && plan.minutes.budget === 0 && !plan.away && <p className="banner">No time planned for today in this profile. Change it in Settings → Time.</p>}
       {data.rulesBroken && <p className="banner error">rules.yaml has mistakes; see Rules in the profile menu.</p>}
       {error && <p className="banner error">{error}</p>}
       {note && <p className="banner toast" onClick={() => setNote('')}>{note}</p>}

@@ -8,7 +8,11 @@ export const WEEKDAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 const SIZES = ['small', 'medium', 'big'];
 
 export const DEFAULT_RULES = Object.freeze({
-  day: { starts_at: '04:00', limit: { big: 1, medium: 3, small: 5 }, urgent_within_days: 2 },
+  day: { starts_at: '04:00', plan: 'budget', limit: { big: 1, medium: 3, small: 5 }, urgent_within_days: 2 },
+  time: {
+    minutes: { small: 15, medium: 45, big: 90 },
+    budget: { Mon: 120, Tue: 120, Wed: 120, Thu: 120, Fri: 120, Sat: 240, Sun: 240 },
+  },
   importance: { default: true },
   size: { default: 'medium' },
   feeds: {
@@ -32,8 +36,13 @@ export const DEFAULT_RULES_YAML = `# rules.yaml: all automatic logic for this pr
 
 day:
   starts_at: "04:00"          # work done before this counts for the day before
-  limit: { big: 1, medium: 3, small: 5 }   # 1-3-5 rule: most tasks Today can hold
+  plan: budget                # budget: fill Today by minutes (time: below); sizes: the 1-3-5 rule
+  limit: { big: 1, medium: 3, small: 5 }   # 1-3-5 rule, used when plan: sizes
   urgent_within_days: 2       # due this soon, or overdue = urgent
+
+time:
+  minutes: { small: 15, medium: 45, big: 90 }   # a task's minutes unless it has its own
+  budget: { Mon: 120, Tue: 120, Wed: 120, Thu: 120, Fri: 120, Sat: 240, Sun: 240 }   # minutes for Today
 
 importance:
   default: true               # new tasks start important; tap to lower
@@ -119,11 +128,16 @@ export const REVISION_METHODS = ['off', 'spaced', 'mix', 'pattern'];
 const FEED = {
   per_day: count, days, revise_after_days: revise, when_finished: oneOf(['stop', 'restart']), important: bool,
   revision: oneOf(REVISION_METHODS), mix_every_days: positive, pattern_after_days: positive,
+  size: oneOf(SIZES), minutes: positive,
 };
 const FEEDS = { feeds: true };
 
 const SCHEMA = {
-  day: { starts_at: time, limit: { big: count, medium: count, small: count }, urgent_within_days: count },
+  day: { starts_at: time, plan: oneOf(['budget', 'sizes']), limit: { big: count, medium: count, small: count }, urgent_within_days: count },
+  time: {
+    minutes: { small: positive, medium: positive, big: positive },
+    budget: { Mon: count, Tue: count, Wed: count, Thu: count, Fri: count, Sat: count, Sun: count },
+  },
   importance: { default: bool },
   size: { default: oneOf(SIZES) },
   feeds: FEEDS,

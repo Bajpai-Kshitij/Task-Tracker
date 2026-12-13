@@ -8,7 +8,7 @@ export const DONE_FILE = 'done.csv';
 
 export const TASK_COLUMNS = [
   'id', 'title', 'status', 'important', 'urgent', 'due', 'show_from',
-  'size', 'source', 'ref', 'parent', 'created', 'postponed', 'notes',
+  'size', 'minutes', 'source', 'ref', 'parent', 'created', 'postponed', 'notes',
 ];
 export const DONE_COLUMNS = ['id', 'title', 'source', 'ref', 'created', 'done', 'outcome'];
 export const SIZES = ['small', 'medium', 'big'];

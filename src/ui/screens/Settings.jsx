@@ -2,7 +2,9 @@ import { useEffect, useState } from 'react';
 import { TaskFolder } from '../../native/taskFolder.js';
 import { createFolderStore } from '../../native/folderStore.js';
 import { selfCheck } from '../../native/selfCheck.js';
-import { DEFAULT_RULES_YAML, RULES_FILE } from '../../core/rules/rules.js';
+import { DEFAULT_RULES_YAML, RULES_FILE, WEEKDAYS } from '../../core/rules/rules.js';
+import { deleteAway, readAway, saveAway } from '../../core/away.js';
+import { PROFILES } from '../profileStore.js';
 import { setRuleValue } from '../../core/rules/edit.js';
 import { askNotificationPermission, scheduleProfileNotifications } from '../notifications.js';
 import { profileStore } from '../profileStore.js';
@@ -74,6 +76,105 @@ function NotifyAndFocus({ folder, profile }) {
   );
 }
 
+function TimeBudget({ folder, profile }) {
+  const store = profileStore(folder, profile);
+  const [form, setForm] = useState(null);
+  const [msg, setMsg] = useToast();
+  const [error, setError] = useState('');
+  useEffect(() => {
+    loadProfileRules(store, profile).then(({ rules }) => setForm({
+      plan: rules.day.plan,
+      minutes: Object.fromEntries(Object.entries(rules.time.minutes).map(([k, v]) => [k, String(v)])),
+      budget: Object.fromEntries(Object.entries(rules.time.budget).map(([k, v]) => [k, String(v / 60)])),
+    }), (e) => setError(e.message));
+  }, [folder.uri, profile]); // eslint-disable-line react-hooks/exhaustive-deps
+  if (!form) return error ? <p className="error">{error}</p> : null;
+
+  async function save() {
+    setError('');
+    try {
+      let text = (await store.readText(RULES_FILE)) ?? DEFAULT_RULES_YAML;
+      const minutes = Object.fromEntries(Object.entries(form.minutes).map(([k, v]) => [k, parseInt(v, 10)]));
+      const budget = Object.fromEntries(WEEKDAYS.map((d) => [d, Math.round((parseFloat(form.budget[d]) || 0) * 60)]));
+      text = setRuleValue(text, ['day', 'plan'], form.plan);
+      text = setRuleValue(text, ['time', 'minutes'], minutes);
+      text = setRuleValue(text, ['time', 'budget'], budget);
+      await store.writeText(RULES_FILE, text);
+      await loadProfileRules(store, profile);
+      setMsg('Saved. Today will refill with the new times.');
+    } catch (e) { setError(e.message); }
+  }
+  const setMin = (k) => (e) => setForm({ ...form, minutes: { ...form.minutes, [k]: e.target.value } });
+  const setDay = (d) => (e) => setForm({ ...form, budget: { ...form.budget, [d]: e.target.value } });
+
+  return (
+    <div className="card">
+      <h3>Time <span className="muted small">· {profileLabel(profile)}</span></h3>
+      <div className="tabs">
+        <button className={form.plan === 'budget' ? 'on' : ''} onClick={() => setForm({ ...form, plan: 'budget' })}>By time</button>
+        <button className={form.plan === 'sizes' ? 'on' : ''} onClick={() => setForm({ ...form, plan: 'sizes' })}>1-3-5 rule</button>
+      </div>
+      {form.plan === 'budget' && (
+        <>
+          <p className="muted small">Hours for this profile on each day. Today fills in Do first → Schedule → Quick order until they are used.</p>
+          <div className="week-grid">
+            {WEEKDAYS.map((d) => <label key={d}>{d}<input inputMode="decimal" value={form.budget[d]} onChange={setDay(d)} /></label>)}
+          </div>
+          <p className="muted small">Minutes for a task of each size (a task's own minutes win).</p>
+          <div className="week-grid three">
+            {['small', 'medium', 'big'].map((k) => <label key={k}>{k}<input inputMode="numeric" value={form.minutes[k]} onChange={setMin(k)} /></label>)}
+          </div>
+        </>
+      )}
+      {error && <p className="error">{error}</p>}
+      {msg && <p className="toast-text">{msg}</p>}
+      <div className="chips end"><button className="primary" onClick={save}>Save</button></div>
+    </div>
+  );
+}
+
+function Away({ folder, profile }) {
+  const store = profileStore(folder, profile);
+  const other = PROFILES.find((p) => p !== profile);
+  const [rows, setRows] = useState([]);
+  const [form, setForm] = useState({ from: '', to: '', note: '', both: true });
+  const [error, setError] = useState('');
+  const reload = () => readAway(store).then(setRows, (e) => setError(e.message));
+  useEffect(() => { reload(); }, [folder.uri, profile]); // eslint-disable-line react-hooks/exhaustive-deps
+  async function add() {
+    setError('');
+    try {
+      await saveAway(store, null, form);
+      if (form.both) await saveAway(profileStore(folder, other), null, form);
+      setForm({ from: '', to: '', note: '', both: form.both });
+      reload();
+    } catch (e) { setError(e.message); }
+  }
+  return (
+    <div className="card">
+      <h3>Away <span className="muted small">· {profileLabel(profile)}</span></h3>
+      <p className="muted small">Vacation or leave: no tasks, no habits due, no alerts on these days.</p>
+      <ul className="list">
+        {rows.map((r, i) => (
+          <li key={i} className="item-row">
+            <span className="grow">{r.from} → {r.to}{r.note && <span className="muted"> · {r.note}</span>}</span>
+            <button className="icon-btn small" aria-label="Delete" onClick={async () => { await deleteAway(store, i); reload(); }}>✕</button>
+          </li>
+        ))}
+        {rows.length === 0 && <li className="muted">No away days.</li>}
+      </ul>
+      <div className="week-grid two">
+        <label>From<input type="date" value={form.from} onChange={(e) => setForm({ ...form, from: e.target.value })} /></label>
+        <label>To<input type="date" value={form.to} onChange={(e) => setForm({ ...form, to: e.target.value })} /></label>
+      </div>
+      <input placeholder="Note (optional), e.g. Goa trip" value={form.note} onChange={(e) => setForm({ ...form, note: e.target.value })} />
+      <label className="check"><input type="checkbox" checked={form.both} onChange={(e) => setForm({ ...form, both: e.target.checked })} /> Also for {profileLabel(other)}</label>
+      {error && <p className="error">{error}</p>}
+      <div className="chips end"><button className="primary" disabled={!form.from || !form.to} onClick={add}>Add</button></div>
+    </div>
+  );
+}
+
 export function Settings({ folder, onFolder, profile }) {
   const [results, setResults] = useState(null);
   const [error, setError] = useState('');
@@ -106,6 +207,8 @@ export function Settings({ folder, onFolder, profile }) {
         {error && <p className="error">{error}</p>}
         {results && <ul>{results.map((r) => <li key={r.step}>{r.ok ? '✓' : '✗'} {r.step}{r.error ? ` — ${r.error}` : ''}</li>)}</ul>}
       </div>
+      {folder && <TimeBudget key={`t${profile}`} folder={folder} profile={profile} />}
+      {folder && <Away key={`a${profile}`} folder={folder} profile={profile} />}
       {folder && <NotifyAndFocus key={profile} folder={folder} profile={profile} />}
     </section>
   );

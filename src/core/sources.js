@@ -1,7 +1,8 @@
 // recurring.csv and reminders.csv: hand-written lists the daily run reads.
 //   recurring.csv: title, and one of: every (days) | days ("Mon Thu") | monthly ("4", "1 15") | yearly ("12-25");
 //                  optional end, important, size (small by default), last_done
-//   reminders.csv: title, on, important, size, done
+//   reminders.csv: title, on, repeat ('' once | yearly | monthly | weekly), important, size,
+//                  done (once) or last_done (repeating)
 // Tasks from both are due on their day, so they are urgent (Do first / Quick).
 // Optional "id" column; otherwise the title is the key.
 import { readTable, writeTable } from './store/tables.js';
@@ -69,9 +70,29 @@ export function checkRecurring(row, rules) {
   return commonFields(row, rules).error;
 }
 
+const REPEATS = ['', 'yearly', 'monthly', 'weekly'];
+
+/** Whether a repeating reminder starting on `start` falls on `date`. */
+export function reminderOccursOn(repeat, start, date) {
+  if (date < start) return false;
+  const [y, m, d] = date.split('-').map(Number);
+  if (repeat === 'yearly') {
+    const md = start.slice(5);
+    return date.slice(5) === md || (md === '02-29' && date.slice(5) === '02-28' && daysInMonth(y, 2) === 28);
+  }
+  if (repeat === 'monthly') {
+    const want = Number(start.slice(8));
+    const last = daysInMonth(y, m);
+    return d === want || (d === last && want > last);
+  }
+  if (repeat === 'weekly') return weekday(start) === weekday(date);
+  return false;
+}
+
 export function checkReminder(row, rules) {
   const on = (row.on ?? '').trim();
   if (!isDate(on)) return 'on must be a date like 2026-12-31';
+  if (!REPEATS.includes((row.repeat ?? '').trim())) return 'repeat must be yearly, monthly or weekly (or empty for once)';
   const done = (row.done ?? '').trim();
   if (done && !isDate(done)) return 'done must be a date like 2026-12-31';
   return commonFields(row, rules).error;
@@ -129,13 +150,24 @@ export async function addDueReminders(store, rules, ctx, problems) {
   const added = [];
   for (const { row, key, title } of await readList(store, REMINDERS_FILE, (r) => checkReminder(r, rules), problems)) {
     const ref = `${REMINDERS_FILE}#${key}`;
-    if ((row.done ?? '').trim() || row.on.trim() > ctx.today || isOpen(ctx.table, ref)) continue;
+    const repeat = (row.repeat ?? '').trim();
+    if (isOpen(ctx.table, ref)) continue;
+    if (repeat) {
+      if (!reminderOccursOn(repeat, row.on.trim(), ctx.today) || (row.last_done ?? '').trim() === ctx.today) continue;
+    } else if ((row.done ?? '').trim() || row.on.trim() > ctx.today) continue;
     const { important, size } = commonFields(row, rules);
-    const task = makeTask({ title, source: 'reminder', ref, important, size, due: row.on.trim() }, ctx);
+    const task = makeTask({ title, source: 'reminder', ref, important, size, due: repeat ? ctx.today : row.on.trim() }, ctx);
     ctx.table.rows.push(task);
     added.push(task);
   }
   return added;
+}
+
+/** A reminder is done: once → done; repeating → last_done (it comes back next time). */
+export async function markReminderDone(store, key, today) {
+  const table = await readTable(store, REMINDERS_FILE, ['title']);
+  const row = table.rows.find((r) => ((r.id ?? '').trim() || (r.title ?? '').trim()) === key);
+  await markListRow(store, REMINDERS_FILE, key, (row?.repeat ?? '').trim() ? 'last_done' : 'done', today);
 }
 
 /** Writes `today` into `column` of the row with `key`; adds the column if needed. */

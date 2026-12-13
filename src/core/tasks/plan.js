@@ -1,5 +1,6 @@
 // Eisenhower matrix + 1-3-5 rule: which open tasks go on Today.
-import { daysBetween } from '../localDate.js';
+import { daysBetween, weekday } from '../localDate.js';
+import { awayOn } from '../away.js';
 import { parseBool, SIZES } from './taskFiles.js';
 
 const OPEN = new Set(['', 'todo', 'doing']);
@@ -31,10 +32,12 @@ function compare(a, b) {
 
 /**
  * @param {object[]} rows tasks.csv rows
- * @returns {{today: object[], notToday: object[], later: object[], paused: object[]}}
- *   each item is the row plus size (normalised), quadrant, urgent, overdue, focus
+ * @param {{from: string, to: string, note: string}[]} [away] away periods
+ * @returns {{today: object[], notToday: object[], later: object[], paused: object[],
+ *   minutes: {used: number, budget: number}|null, away: object|null}}
+ *   each item is the row plus size (normalised), quadrant, urgent, overdue, focus, cost
  */
-export function planToday(rows, today, rules) {
+export function planToday(rows, today, rules, away = []) {
   const annotate = (row, index) => ({
     ...row,
     size: SIZES.includes(row.size) ? row.size : rules.size.default,
@@ -42,6 +45,7 @@ export function planToday(rows, today, rules) {
     index,
     focus: false,
   });
+  const cost = (t) => (parseInt(t.minutes, 10) > 0 ? parseInt(t.minutes, 10) : rules.time.minutes[t.size]);
   const all = rows.map(annotate);
 
   // A split task shows only its first open part.
@@ -61,12 +65,29 @@ export function planToday(rows, today, rules) {
     else candidates.push(t);
   }
   candidates.sort(compare);
+  for (const t of candidates) t.cost = cost(t);
 
-  const slots = { ...rules.day.limit };
   const planned = [];
   const notToday = [];
-  for (const t of candidates) {
-    if (t.quadrant !== 4 && slots[t.size] > 0) { slots[t.size]--; planned.push(t); } else notToday.push(t);
+  const awayNow = awayOn(away, today);
+  let minutes = null;
+  if (awayNow) {
+    notToday.push(...candidates);
+  } else if (rules.day.plan === 'sizes') {
+    const slots = { ...rules.day.limit };
+    for (const t of candidates) {
+      if (t.quadrant !== 4 && slots[t.size] > 0) { slots[t.size]--; planned.push(t); } else notToday.push(t);
+    }
+  } else {
+    // Time budget: fill in matrix order while minutes are left. A task bigger
+    // than the whole day still goes on an otherwise empty Today.
+    const budget = rules.time.budget[weekday(today)];
+    let used = 0;
+    for (const t of candidates) {
+      const fits = used + t.cost <= budget || (planned.length === 0 && budget > 0);
+      if (t.quadrant !== 4 && fits) { used += t.cost; planned.push(t); } else notToday.push(t);
+    }
+    minutes = { used, budget };
   }
 
   // Eat the frog: the biggest important task goes first.
@@ -79,5 +100,5 @@ export function planToday(rows, today, rules) {
   }
 
   later.sort((a, b) => a.show_from.localeCompare(b.show_from) || a.index - b.index);
-  return { today: planned, notToday, later, paused };
+  return { today: planned, notToday, later, paused, minutes, away: awayNow };
 }

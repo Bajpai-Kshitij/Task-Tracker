@@ -11,7 +11,7 @@ import { removeFeedRule } from '../rules/edit.js';
 import { feedRule, revisionMethod } from '../rules/rules.js';
 
 const KINDS = {
-  reminders: { path: REMINDERS_FILE, columns: ['title', 'on', 'important', 'done'], check: checkReminder },
+  reminders: { path: REMINDERS_FILE, columns: ['title', 'on', 'repeat', 'important', 'done'], check: checkReminder },
   recurring: { path: RECURRING_FILE, columns: ['title', 'every', 'days', 'monthly', 'yearly', 'important', 'size', 'last_done'], check: checkRecurring },
 };
 const keyOf = (row) => (row.id ?? '').trim() || (row.title ?? '').trim();
@@ -204,24 +204,6 @@ export function itemsFromText(text, today) {
   return items;
 }
 
-/**
- * Contact birthdays/anniversaries → yearly repeating rows.
- * @param {{name: string, type: string, date: string}[]} events date "YYYY-MM-DD" or "--MM-DD"
- * @param {{title: string}[]} existing rows already in recurring.csv
- */
-export function birthdayRows(events, existing) {
-  const seen = new Set(existing.map((r) => String(r.title ?? '').toLowerCase()));
-  const out = [];
-  for (const e of events) {
-    const m = /^(?:\d{4}|-)-(\d{2})-(\d{2})$/.exec(String(e.date ?? '').trim());
-    if (!m || !e.name) continue;
-    const title = `${e.name}'s ${e.type}`;
-    if (seen.has(title.toLowerCase())) continue;
-    seen.add(title.toLowerCase());
-    out.push({ title, yearly: `${m[1]}-${m[2]}`, size: 'small', important: 'true' });
-  }
-  return out;
-}
 
 /** Items from pattern notes: each note is a pattern, its checkboxes are the items. */
 export function itemsFromNotes(notes, today) {
@@ -295,4 +277,22 @@ export async function removeTasks(store, ids) {
   table.rows = table.rows.filter((t) => !gone.has(t.id) && !(t.parent && gone.has(t.parent)));
   if (table.rows.length !== before) await writeTasks(store, table);
   return before - table.rows.length;
+}
+
+/** After a list's size changes: give its open items (and re-solves) the new size and minutes. */
+export async function applyListSize(store, rules, file) {
+  const rule = feedRule(rules, file);
+  const size = rule.size ?? rules.size.default;
+  const minutes = rule.minutes ? String(rule.minutes) : '';
+  const table = await readTasks(store);
+  let changed = 0;
+  for (const t of table.rows) {
+    if (!['feed', 'practice'].includes(t.source) || !(t.ref ?? '').startsWith(`${file}#`)) continue;
+    if (t.size === size && (t.minutes ?? '') === minutes) continue;
+    t.size = size;
+    t.minutes = minutes;
+    changed++;
+  }
+  if (changed) await writeTasks(store, table);
+  return changed;
 }

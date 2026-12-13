@@ -38,8 +38,6 @@
     <!-- Permissions -->
 
     <uses-permission android:name="android.permission.INTERNET" />
-    <!-- Birthdays and anniversaries from contacts (asked only when you import them). -->
-    <uses-permission android:name="android.permission.READ_CONTACTS" />
     <!-- Lets the app open Samsung Notes (Android 11+ package visibility). -->
     <queries>
         <package android:name="com.samsung.android.app.notes" />

@@ -14,8 +14,8 @@ export async function addPracticeTasks(store, rules, ctx, doneRows) {
   const { today, table, random } = ctx;
   const added = [];
   const allRefs = [...table.rows, ...doneRows];
-  const add = (fields) => {
-    const task = makeTask({ source: 'practice', size: rules.size.default, ...fields }, ctx);
+  const add = (fields, rule) => {
+    const task = makeTask({ source: 'practice', size: rule.size ?? rules.size.default, minutes: rule.minutes ? String(rule.minutes) : '', ...fields }, ctx);
     table.rows.push(task);
     added.push(task);
   };
@@ -34,7 +34,7 @@ export async function addPracticeTasks(store, rules, ctx, doneRows) {
       const pool = items.filter(finished);
       if (!pool.length) continue;
       const pick = pool[Math.floor(random() * pool.length)];
-      add({ title: `Re-solve: ${pick.title}`, ref: `${prefix}@${today}`, important: rule.important });
+      add({ title: `Re-solve: ${pick.title}`, ref: `${prefix}@${today}`, important: rule.important }, rule);
       continue;
     }
 
@@ -52,7 +52,7 @@ export async function addPracticeTasks(store, rules, ctx, doneRows) {
       add({
         title: `Re-solve (${pattern}): ${pick.title}`, ref, important: rule.important,
         show_from: due > today ? due : '', notes: `[[${pattern}]]`,
-      });
+      }, rule);
     }
   }
   return added;

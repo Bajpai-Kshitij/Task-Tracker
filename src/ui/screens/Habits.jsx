@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { activeHabits, addHabit, archiveHabit, markHabit, markHabits, readLog, updateHabit } from '../../core/habits/habits.js';
 import { reasonsBreakdown, unmarked, weekGrid, weeklyHistory } from '../../core/habits/stats.js';
 import { addDays, weekday } from '../../core/localDate.js';
+import { readAway } from '../../core/away.js';
 import { WEEKDAYS } from '../../core/rules/rules.js';
 
 const SYMBOL = { done: '✓', na: 'N/A', missed: '✗' };
@@ -85,6 +86,7 @@ function DaysPicker({ value, onChange }) {
 function Cell({ cell, onTap, onHold }) {
   const timer = useRef(null);
   const held = useRef(false);
+  if (cell.away) return <td className="cell rest" title="Away">✈</td>;
   if (cell.future) return <td className="cell future" />;
   if (!cell.scheduled) return <td className="cell rest">–</td>;
   const start = () => { held.current = false; timer.current = setTimeout(() => { held.current = true; onHold(); }, 500); };
@@ -107,7 +109,7 @@ export function Habits({ data, error: loadError }) {
   const reload = useCallback(async () => {
     if (!data) return;
     try {
-      setState({ habits: await activeHabits(data.store), log: await readLog(data.store) });
+      setState({ habits: await activeHabits(data.store), log: await readLog(data.store), away: await readAway(data.store).catch(() => []) });
     } catch (e) { setError(e.message); }
   }, [data]);
   useEffect(() => { reload(); }, [reload]);
@@ -118,14 +120,14 @@ export function Habits({ data, error: loadError }) {
 
   if (!data || !state) return loadError ? <p className="error">{loadError}</p> : <p>Loading…</p>;
   const { store, rules, today } = data;
-  const { habits, log } = state;
-  const grid = weekGrid(habits, log, today, rules);
+  const { habits, log, away } = state;
+  const grid = weekGrid(habits, log, today, rules, away);
   const mark = (habit, date, mk) => run(() => markHabit(store, rules, habit.id, date, mk));
 
   const yesterday = addDays(today, -1);
   const toAsk = [
-    ...unmarked(habits, log, yesterday).map((habit) => ({ habit, date: yesterday })),
-    ...(nowHHMM() >= rules.habits.ask_reasons_at ? unmarked(habits, log, today).map((habit) => ({ habit, date: today })) : []),
+    ...unmarked(habits, log, yesterday, away).map((habit) => ({ habit, date: yesterday })),
+    ...(nowHHMM() >= rules.habits.ask_reasons_at ? unmarked(habits, log, today, away).map((habit) => ({ habit, date: today })) : []),
   ];
   const reasons = reasonsBreakdown(log, addDays(today, -27), today);
 
@@ -204,7 +206,7 @@ export function Habits({ data, error: loadError }) {
             <div key={h.id} className="history">
               <div>{h.name}</div>
               <div className="bars">
-                {weeklyHistory(h, log, today, rules, 12).map((w) => (
+                {weeklyHistory(h, log, today, rules, 12, away).map((w) => (
                   <span key={w.weekStart} title={`${w.weekStart}: ${w.pct ?? '–'}%`} className="bar" style={{ '--h': `${w.pct ?? 0}%`, opacity: w.pct === null ? 0.3 : 1 }} />
                 ))}
               </div>

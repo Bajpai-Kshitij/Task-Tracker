@@ -164,7 +164,7 @@ describe('describeRules', () => {
 
   it('explains the day, the matrix and habits', () => {
     expect(text).toContain('A day starts at 04:00; anything earlier counts as the day before.');
-    expect(text).toContain('Today holds at most 1 big, 3 medium and 5 small tasks.');
+    expect(text).toContain('Today fills until its minutes are used: Mon 120, Tue 120, Wed 120, Thu 120, Fri 120, Sat 240, Sun 240. Small 15, medium 45, big 90 minutes.');
     expect(text).toContain('A task is urgent when it is overdue or due within 2 days.');
     expect(text).toContain('New tasks start as important; tap to lower.');
     expect(text).toContain('Excused, shown as N/A and not counted: Travelling, Office overwork, Unwell or tired, Home came up.');
@@ -229,5 +229,35 @@ describe('setFeedRule (list settings from the app)', () => {
     const t = setFeedRule('', 'Coding: hard.csv', { per_day: 1 });
     expect(parseRules(t).rules.feeds['Coding: hard.csv']).toEqual({ per_day: 1 });
     expect(() => setFeedRule('', 'a.csv', { per_day: -1 })).toThrow(/0 or more/);
+  });
+});
+
+describe('time budget settings', () => {
+  it('have defaults and are checked', () => {
+    const { rules } = parseRules('');
+    expect(rules.day.plan).toBe('budget');
+    expect(rules.time).toEqual({ minutes: { small: 15, medium: 45, big: 90 }, budget: { Mon: 120, Tue: 120, Wed: 120, Thu: 120, Fri: 120, Sat: 240, Sun: 240 } });
+    expect(errorsOf('day:\n  plan: hours\ntime:\n  minutes: { small: 0 }\n  budget: { Funday: 10 }\nfeeds:\n  a.csv: { size: huge }\n').map((e) => e.message)).toEqual([
+      'day.plan: must be one of budget, sizes',
+      'time.minutes.small: must be a whole number 1 or more',
+      'Unknown setting "time.budget.Funday".',
+      'feeds.a.csv.size: must be one of small, medium, big',
+    ]);
+  });
+});
+
+describe('setRuleValue with a { } value', () => {
+  it('writes an object as one line', async () => {
+    const { setRuleValue } = await import('./edit.js');
+    const t = setRuleValue('', ['time', 'budget'], { Mon: 60, Tue: 60, Wed: 60, Thu: 60, Fri: 60, Sat: 0, Sun: 0 });
+    expect(t).toBe('time:\n  budget: { Mon: 60, Tue: 60, Wed: 60, Thu: 60, Fri: 60, Sat: 0, Sun: 0 }\n');
+    expect(parseRules(t).rules.time.budget.Sat).toBe(0);
+  });
+});
+
+describe('setFeedRule removing a key', () => {
+  it('drops keys set to null', async () => {
+    const { setFeedRule } = await import('./edit.js');
+    expect(setFeedRule('feeds:\n  a.csv: { size: big, minutes: 120 }\n', 'a.csv', { minutes: null })).toBe('feeds:\n  a.csv: { size: big }\n');
   });
 });
