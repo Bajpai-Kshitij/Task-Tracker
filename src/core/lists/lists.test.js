@@ -1,7 +1,7 @@
 process.env.TZ = 'Asia/Kolkata';
 
 import { describe, it, expect } from 'vitest';
-import { readList, saveListRow, deleteListRow, readFeedItems, saveFeedItem, deleteFeedItem, setFeedItemDone, createFeed, readHistory, deleteHistoryRow, itemsFromTable, itemsFromText, birthdayRows } from './lists.js';
+import { readList, saveListRow, deleteListRow, readFeedItems, saveFeedItem, deleteFeedItem, setFeedItemDone, createFeed, readHistory, deleteHistoryRow, itemsFromTable, itemsFromText, itemsFromNotes, birthdayRows } from './lists.js';
 import { bringToToday } from '../tasks/actions.js';
 import { dailyRun } from '../dailyRun.js';
 import { storeWith, rulesFrom, rowsOf, seqRandom } from '../testing/fixtures.js';
@@ -138,5 +138,23 @@ describe('birthdays and anniversaries', () => {
       { title: "Asha's birthday", yearly: '03-14', size: 'small', important: 'true' },
       { title: "Asha's anniversary", yearly: '11-20', size: 'small', important: 'true' },
     ]);
+  });
+});
+
+describe('lists from pattern notes', () => {
+  it('makes each note a pattern and its checkboxes the items', () => {
+    expect(itemsFromNotes([
+      { title: 'Sliding Window Pattern', text: '# Sliding\n## Practice\n- [x] Max sum\n- [ ] Longest substring\n' },
+      { title: 'Heap', text: 'no boxes here' },
+    ], '2026-12-08')).toEqual([
+      { title: 'Max sum', done: '2026-12-08', pattern: 'Sliding Window Pattern' },
+      { title: 'Longest substring', done: '', pattern: 'Sliding Window Pattern' },
+    ]);
+  });
+
+  it('writes a pattern column when items have patterns', async () => {
+    const store = await storeWith({});
+    await createFeed(store, 'DSA', [{ title: 'Max sum', done: '', pattern: 'Sliding Window' }]);
+    expect(await store.readText('feeds/DSA.csv')).toBe('id,title,pattern,done\n1,Max sum,Sliding Window,\n');
   });
 });

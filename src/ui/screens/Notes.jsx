@@ -2,7 +2,7 @@
 // hold profile notes). Markdown and CSV open here; other files open in
 // their own apps.
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { createFolder, createNote, deleteEntry, deleteFolder, fileKind, findByTitle, listTree, moveNote, readNote, saveNote, searchNotes } from '../../core/notes/notes.js';
+import { createFolder, createNote, deleteEntry, deleteFolder, fileKind, findByTitle, findNoteFuzzy, listTree, moveNote, readNote, saveNote, searchNotes } from '../../core/notes/notes.js';
 import { setChecked } from '../../core/markdown.js';
 import { parseCsv } from '../../core/csv.js';
 import { TaskFolder } from '../../native/taskFolder.js';
@@ -57,7 +57,7 @@ function Prompt({ title, fields, onSave, onClose }) {
   );
 }
 
-export function Notes({ folder: root }) {
+export function Notes({ folder: root, openRequest, onOpened }) {
   const store = useMemo(() => createFolderStore(TaskFolder, root.uri), [root.uri]);
   const [tree, setTree] = useState(null);
   const [dir, setDir] = useState('');
@@ -77,6 +77,13 @@ export function Notes({ folder: root }) {
     try { setTree(await listTree(store)); } catch (e) { setError(e.message); }
   }, [store]);
   useEffect(() => { reload(); }, [reload]);
+  // Opened from a task's [[note]] link.
+  useEffect(() => {
+    if (!openRequest || !tree) return;
+    const path = findNoteFuzzy(tree, openRequest);
+    onOpened();
+    if (path) openFile({ path, kind: 'note' }); else setError(`No note found for "${openRequest}". Put it in Notes (e.g. Personal/DSA).`);
+  }, [openRequest, tree]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const run = async (fn) => {
     try { const r = await fn(); setError(''); await reload(); return r ?? true; } catch (e) {

@@ -5,6 +5,9 @@ import { toLocalDate } from './localDate.js';
 import { readTasks, writeTasks } from './tasks/taskFiles.js';
 import { addDueRecurring, addDueReminders } from './sources.js';
 import { listFeedFiles, topUpFeed } from './feeds/feeds.js';
+import { addPracticeTasks } from './feeds/practice.js';
+import { readTable } from './store/tables.js';
+import { DONE_COLUMNS, DONE_FILE } from './tasks/taskFiles.js';
 import { classify } from './tasks/plan.js';
 import { daysBetween } from './localDate.js';
 
@@ -30,6 +33,8 @@ export async function dailyRun(store, rules, now = new Date(), random = Math.ran
   for (const name of await listFeedFiles(store)) {
     added.push(...await topUpFeed(store, rules, name, ctx, problems));
   }
+  const doneRows = (await readTable(store, DONE_FILE, DONE_COLUMNS).catch(() => ({ rows: [] }))).rows;
+  added.push(...await addPracticeTasks(store, rules, ctx, doneRows));
 
   const paused = pauseStale(table.rows, today, rules);
   if (added.length || paused.length || ctx.changed) await writeTasks(store, table);

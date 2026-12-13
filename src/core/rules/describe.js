@@ -1,15 +1,18 @@
 // Plain-word version of rules.yaml for the Rules screen.
-import { feedRule } from './rules.js';
+import { feedRule, revisionMethod } from './rules.js';
 
 const joinAnd = (items) => (items.length < 2 ? items.join('') : `${items.slice(0, -1).join(', ')} and ${items.at(-1)}`);
 
-function feedSentence(rule) {
-  if (rule.per_day === 0) return 'paused.';
+function feedSentence(rule, method = rule.revise_after_days.length ? 'spaced' : 'off') {
+  const revise = {
+    spaced: `When done, it comes back to revise after ${joinAnd(rule.revise_after_days.map(String))} days.`,
+    mix: `Every ${rule.mix_every_days} days a random finished item comes back to re-solve.`,
+    pattern: `When all items of a pattern are done, one comes back to re-solve after ${rule.pattern_after_days} days.`,
+    off: 'No revision.',
+  }[method];
+  if (rule.per_day === 0) return method === 'off' ? 'paused.' : `not on Today. ${revise}`;
   const n = rule.per_day;
   const when = rule.days === 'all' ? 'every day' : `on ${joinAnd(rule.days)}`;
-  const revise = rule.revise_after_days.length
-    ? `When done, it comes back to revise after ${joinAnd(rule.revise_after_days.map(String))} days.`
-    : 'No revision.';
   const restart = rule.when_finished === 'restart' ? ' When the file is finished, it starts again from the top.' : '';
   return `${n} item${n === 1 ? '' : 's'} at a time, ${when}. ${revise}${restart}`;
 }
@@ -37,7 +40,7 @@ export function describeRules(rules) {
     {
       section: 'Feeds',
       lines: [
-        ...named.map((name) => `${name}: ${feedSentence(feedRule(rules, name))}`),
+        ...named.map((name) => `${name}: ${feedSentence(feedRule(rules, name), revisionMethod(rules, name))}`),
         `Any other file in feeds/: ${feedSentence(rules.feeds.default)}`,
       ],
     },

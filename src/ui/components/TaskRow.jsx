@@ -1,4 +1,5 @@
-import { useState } from 'react';
+import { useContext, useState } from 'react';
+import { NoteLinkContext } from '../title.js';
 import { addDays } from '../../core/localDate.js';
 import { MoreIcon } from '../icons.jsx';
 
@@ -26,6 +27,9 @@ export function TaskRow({ task, today, busy, kind = 'today', focusChoices, focus
   const [parts, setParts] = useState('');
   const [edit, setEdit] = useState(null);
   const close = () => setMode(null);
+  const openNote = useContext(NoteLinkContext);
+  const link = /\[\[([^\]]+)\]\]/.exec(task.notes ?? '')?.[1];
+  const notes = (task.notes ?? '').replace(/\[\[[^\]]+\]\]/g, '').trim();
   const run = (fn) => async () => { close(); await fn(); };
 
   return (
@@ -36,7 +40,8 @@ export function TaskRow({ task, today, busy, kind = 'today', focusChoices, focus
           {task.focus && <div className="frog">Eat the frog: do this first</div>}
           <div className="title">{task.title}</div>
           <Badges task={task} />
-          {task.notes && <div className="notes">{task.notes}</div>}
+          {notes && <div className="notes">{notes}</div>}
+          {link && <button className="link note-link" onClick={(e) => { e.stopPropagation(); openNote(link); }}>📄 Open note: {link}</button>}
         </div>
       </div>
 

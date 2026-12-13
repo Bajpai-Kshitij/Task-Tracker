@@ -160,3 +160,18 @@ export async function deleteFolder(store, path) {
   await store.remove(full(join(path, KEEP)));
   await store.remove(full(path));
 }
+
+const words = (s) => String(s ?? '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+
+/** A note for a pattern name: exact title first, else the shortest title containing it. */
+export function findNoteFuzzy(tree, name) {
+  const want = words(name);
+  if (!want) return null;
+  const notes = [];
+  const walk = (nodes) => nodes.forEach((n) => (n.isDir ? walk(n.children) : n.kind === 'note' && notes.push(n)));
+  walk(tree);
+  const exact = notes.find((n) => words(n.name) === want);
+  if (exact) return exact.path;
+  const near = notes.filter((n) => ` ${words(n.name)} `.includes(` ${want} `)).sort((a, b) => a.name.length - b.name.length);
+  return near[0]?.path ?? null;
+}

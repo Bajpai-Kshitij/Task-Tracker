@@ -139,3 +139,17 @@ describe('folders', () => {
     await expect(deleteFolder(store, 'A')).rejects.toThrow(/not empty/);
   });
 });
+
+describe('findNoteFuzzy (links from practice tasks)', () => {
+  it('matches exactly, else by containing words, preferring the shortest', async () => {
+    const { findNoteFuzzy } = await import('./notes.js');
+    const tree = await listTree(await storeWith({
+      'notes/Personal/DSA/Sliding Window Pattern.md': '', 'notes/Personal/DSA/Heap.md': '',
+      'notes/Personal/DSA/Graph Traversal (BFS & DFS).md': '', 'notes/Heap notes old.md': '',
+    }));
+    expect(findNoteFuzzy(tree, 'Heap')).toBe('Personal/DSA/Heap.md');
+    expect(findNoteFuzzy(tree, 'sliding window')).toBe('Personal/DSA/Sliding Window Pattern.md');
+    expect(findNoteFuzzy(tree, 'Graph traversal')).toBe('Personal/DSA/Graph Traversal (BFS & DFS).md');
+    expect(findNoteFuzzy(tree, 'Tries')).toBeNull();
+  });
+});

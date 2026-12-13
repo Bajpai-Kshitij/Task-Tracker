@@ -7,7 +7,7 @@
 //   reminder  → done in reminders.csv
 //   part      → when the last part of a split task finishes, the task finishes
 import { addDays, toLocalDate } from './localDate.js';
-import { feedRule } from './rules/rules.js';
+import { feedRule, revisionMethod } from './rules/rules.js';
 import { appendDone, makeTask, parseRef, readTasks, writeTasks } from './tasks/taskFiles.js';
 import { markFeedDone, topUpFeed } from './feeds/feeds.js';
 import { markListRow, RECURRING_FILE, REMINDERS_FILE } from './sources.js';
@@ -32,11 +32,11 @@ async function settle(store, rules, task, outcome, ctx, out) {
     await markFeedDone(store, file, key, done ? today : 'skipped');
     out.added.push(...await topUpFeed(store, rules, file, ctx, out.problems));
     const gaps = feedRule(rules, file).revise_after_days;
-    if (done && gaps.length) out.added.push(addRevision(task.title, file, key, 1, addDays(today, gaps[0]), rules, ctx));
+    if (done && gaps.length && revisionMethod(rules, file) === 'spaced') out.added.push(addRevision(task.title, file, key, 1, addDays(today, gaps[0]), rules, ctx));
   } else if (task.source === 'revise') {
     const { file, key, round } = parseRef(task.ref, true);
     const gaps = feedRule(rules, file).revise_after_days;
-    if (done && round < gaps.length) {
+    if (done && round < gaps.length && revisionMethod(rules, file) === 'spaced') {
       const title = task.title.replace(/^Revise: /, '');
       out.added.push(addRevision(title, file, key, round + 1, addDays(today, gaps[round] - gaps[round - 1]), rules, ctx));
     }

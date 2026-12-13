@@ -19,7 +19,7 @@ Status: agreed design, ready to build.
 | Passwords | **Out of scope.** |
 | Importance | **Everything starts important**; you tap to lower it. |
 | Daily limit | **1-3-5 rule**: max 1 big, 3 medium and 5 small tasks. Capture asks only for size (one tap, default medium). |
-| Revision | **Opt-in per list** (asked when a list is created, changeable in its ⚙ settings). When on, an item comes back after 1, 3, 7 and 21 days, then retires. Each round is counted from when the previous one was done. Revisions are ordinary tasks hidden until their `show_from` date. Configurable per feed. |
+| Revision | **Chosen per list** (when created, or in its ⚙ settings), saved in `rules.yaml` as `revision:`. **Off**; **Spaced** (`revise_after_days`, presets 1-3-7-21 / 1-3-5-7 / 1-7-30-90 or custom: "Revise: X" after those days); **Random mix** (`mix_every_days`: one random finished item comes back as "Re-solve: X", interleaving topics); **Pattern practice** (`pattern_after_days`: once every item of a pattern — Markdown heading or `pattern` column — is done, one comes back as "Re-solve (Pattern): X" with a link to the pattern note). A list can be built from a notes folder: each note is a pattern, its checkboxes the items. Each round is counted from when the previous one was done. Revisions are ordinary tasks hidden until their `show_from` date. Configurable per feed. |
 | Work profile | Shows only when you switch to it by hand. |
 | Stack | Capacitor 6, React 18, Vite, Vitest, plain JS. Folder access uses the Android folder picker, as in Expense Tracker. |
 

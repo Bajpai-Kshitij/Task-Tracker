@@ -5,20 +5,22 @@
 //   Finished  → done.csv (history; rows can be deleted for good)
 import { useCallback, useEffect, useState } from 'react';
 import {
-  birthdayRows, createFeed, deleteFeedItem, deleteHistoryRow, deleteListRow, itemsFromTable, itemsFromText,
+  birthdayRows, createFeed, deleteFeedItem, deleteHistoryRow, deleteListRow, itemsFromNotes, itemsFromTable, itemsFromText,
   readFeedItems, readHistory, readList, saveFeedItem, saveListRow, setFeedItemDone,
 } from '../../core/lists/lists.js';
 import { readXlsx } from '../../core/lists/xlsx.js';
 import { parseCsv } from '../../core/csv.js';
 import { feedProgress, listFeedFiles } from '../../core/feeds/feeds.js';
-import { DEFAULT_RULES_YAML, feedRule, RULES_FILE, WEEKDAYS } from '../../core/rules/rules.js';
+import { DEFAULT_RULES_YAML, feedRule, revisionMethod, RULES_FILE, WEEKDAYS } from '../../core/rules/rules.js';
+import { listTree, readNote } from '../../core/notes/notes.js';
+import { createFolderStore } from '../../native/folderStore.js';
+import { RevisionPicker, revisionFromRule, revisionSettings } from '../components/RevisionPicker.jsx';
 import { setFeedRule } from '../../core/rules/edit.js';
 import { TaskFolder } from '../../native/taskFolder.js';
 import { BackIcon, CloseIcon, ImportIcon, PlusIcon, SettingsIcon } from '../icons.jsx';
 import { useToast } from '../useToast.js';
 
 const TABS = [['lists', 'Lists'], ['reminders', 'Reminders'], ['recurring', 'Repeating'], ['done', 'Finished']];
-const REVISION = [1, 3, 7, 21];
 const prettyFeed = (f) => f.replace(/\.(csv|md)$/i, '').replace(/_/g, ' ');
 const IMPORTANT_HINT = 'Important = it matters for your goals, so it goes to Do first. Not important = Quick.';
 
@@ -44,19 +46,20 @@ async function itemsFromPickedFile(today) {
 
 function ListSettings({ store, file, rules, onSaved, onClose, run }) {
   const rule = feedRule(rules, file);
-  const [v, setV] = useState({ onToday: rule.per_day > 0, perDay: String(rule.per_day || 1), revise: rule.revise_after_days.length > 0 });
+  const [v, setV] = useState({ onToday: rule.per_day > 0, perDay: String(rule.per_day || 1) });
+  const [rev, setRev] = useState(() => revisionFromRule(rule, revisionMethod(rules, file)));
   return (
     <div className="sheet">
       <h3>{prettyFeed(file)} settings</h3>
       <label className="check"><input type="checkbox" checked={v.onToday} onChange={(e) => setV({ ...v, onToday: e.target.checked })} /> Add items to Today</label>
       <label className="field">Items on Today at a time<input inputMode="numeric" value={v.perDay} disabled={!v.onToday} onChange={(e) => setV({ ...v, perDay: e.target.value })} /></label>
-      <label className="check"><input type="checkbox" checked={v.revise} onChange={(e) => setV({ ...v, revise: e.target.checked })} /> Needs revision (comes back after 1, 3, 7 and 21 days)</label>
+      <RevisionPicker value={rev} onChange={setRev} />
       <div className="chips end">
         <button onClick={onClose}>Cancel</button>
         <button className="primary" onClick={async () => {
           const ok = await run(() => saveFeedSettings(store, file, {
             per_day: v.onToday ? Math.max(1, parseInt(v.perDay, 10) || 1) : 0,
-            revise_after_days: v.revise ? REVISION : [],
+            ...revisionSettings(rev),
           }));
           if (ok) onSaved();
         }}>Save</button>
@@ -65,20 +68,45 @@ function ListSettings({ store, file, rules, onSaved, onClose, run }) {
   );
 }
 
-function NewList({ store, today, onCreated, onClose, run }) {
-  const [v, setV] = useState({ name: '', revise: false, perDay: '1', items: [] });
+function NewList({ store, root, today, onCreated, onClose, run }) {
+  const [v, setV] = useState({ name: '', perDay: '1', items: [] });
+  const [rev, setRev] = useState({ revision: 'off', days: '1, 3, 7, 21', mixEvery: '2', patternAfter: '7' });
   const [note, setNote] = useState('');
+  const [folders, setFolders] = useState(null);
   return (
     <div className="sheet">
       <h3>New list</h3>
       <label className="field">Name<input autoFocus value={v.name} onChange={(e) => setV({ ...v, name: e.target.value })} placeholder="e.g. Coding questions" /></label>
-      <label className="check"><input type="checkbox" checked={v.revise} onChange={(e) => setV({ ...v, revise: e.target.checked })} /> Needs revision (comes back after 1, 3, 7 and 21 days)</label>
+      <RevisionPicker value={rev} onChange={setRev} />
       <label className="field">Items on Today at a time<input inputMode="numeric" value={v.perDay} onChange={(e) => setV({ ...v, perDay: e.target.value })} /></label>
       <button onClick={() => run(async () => {
         const got = await itemsFromPickedFile(today);
         setV((cur) => ({ ...cur, items: got.items, name: cur.name || got.name }));
         setNote(`${got.items.length} items found${got.items.some((i) => i.done) ? `, ${got.items.filter((i) => i.done).length} already done` : ''}.`);
       })}><ImportIcon /> Fill from a file (Excel, CSV, Markdown, text)</button>
+      <button onClick={() => run(async () => {
+        const tree = await listTree(root);
+        const out = [];
+        const walk = (nodes) => nodes.forEach((n) => { if (n.isDir) { out.push(n); walk(n.children); } });
+        walk(tree);
+        setFolders(out);
+      })}><ImportIcon /> Fill from a notes folder (each note = a pattern)</button>
+      {folders && (
+        <div className="chips">
+          {folders.length === 0 && <span className="muted small">No folders in Notes.</span>}
+          {folders.map((f) => (
+            <button key={f.path} onClick={() => run(async () => {
+              const notes = [];
+              for (const n of f.children) if (!n.isDir && n.kind === 'note') notes.push({ title: n.name, text: (await readNote(root, n.path)) ?? '' });
+              const items = itemsFromNotes(notes, today);
+              setV((cur) => ({ ...cur, items, name: cur.name || f.name }));
+              setRev((cur) => ({ ...cur, revision: 'pattern' }));
+              setFolders(null);
+              setNote(`${items.length} items from ${notes.length} notes; each note is a pattern.`);
+            })}>{f.path}</button>
+          ))}
+        </div>
+      )}
       {note && <p className="muted small">{note}</p>}
       <div className="chips end">
         <button onClick={onClose}>Cancel</button>
@@ -86,7 +114,7 @@ function NewList({ store, today, onCreated, onClose, run }) {
           let file;
           const ok = await run(async () => {
             file = await createFeed(store, v.name, v.items);
-            await saveFeedSettings(store, file, { per_day: Math.max(0, parseInt(v.perDay, 10) || 1), revise_after_days: v.revise ? REVISION : [] });
+            await saveFeedSettings(store, file, { per_day: Math.max(0, parseInt(v.perDay, 10) || 1), ...revisionSettings(rev) });
           });
           if (ok) onCreated(file);
         }}>Create</button>
@@ -118,7 +146,10 @@ function FeedItems({ store, file, today, rules, onBack, onRulesChanged, run }) {
         <button className="icon-btn" aria-label="List settings" onClick={() => setSettings(true)}><SettingsIcon /></button>
       </div>
       <p className="muted small">
-        {rule.per_day === 0 ? 'Not added to Today.' : `${rule.per_day} on Today at a time.`} {rule.revise_after_days.length ? 'Revised after 1, 3, 7, 21 days.' : 'No revision.'}
+        {rule.per_day === 0 ? 'Not added to Today.' : `${rule.per_day} on Today at a time.`} {{
+          spaced: `Revised after ${rule.revise_after_days.join(', ')} days.`, mix: `Random re-solve every ${rule.mix_every_days} days.`,
+          pattern: `Pattern practice ${rule.pattern_after_days} days after a pattern is done.`, off: 'No revision.',
+        }[revisionMethod(rules, file)]}
       </p>
       <form className="add-row" onSubmit={(e) => { e.preventDefault(); if (adding.trim()) act(() => saveFeedItem(store, file, null, adding)).then(() => setAdding('')); }}>
         <input placeholder="Add an item" value={adding} onChange={(e) => setAdding(e.target.value)} />
@@ -244,7 +275,7 @@ function describeRepeat(r) {
   return `${r.every && r.every !== '1' ? `every ${r.every} days` : 'every day'}${r.last_done ? ` · last ${r.last_done}` : ''}`;
 }
 
-export function Lists({ data, error: loadError, reload: reloadProfile }) {
+export function Lists({ data, error: loadError, reload: reloadProfile, folder }) {
   const [tab, setTab] = useState('lists');
   const [view, setView] = useState({ tab: null, rows: [] }); // rows always belong to view.tab
   const [openFeed, setOpenFeed] = useState(null);
@@ -301,7 +332,7 @@ export function Lists({ data, error: loadError, reload: reloadProfile }) {
                 <li key={f.file} onClick={() => setOpenFeed(f.file)}>
                   <div className="grow">
                     <div>{prettyFeed(f.file)}</div>
-                    <div className="muted small">{rule.per_day === 0 ? 'not on Today' : `${rule.per_day} at a time`}{rule.revise_after_days.length ? ' · revision' : ''}</div>
+                    <div className="muted small">{rule.per_day === 0 ? 'not on Today' : `${rule.per_day} at a time`}{{ spaced: ' · spaced revision', mix: ' · random mix', pattern: ' · pattern practice', off: '' }[revisionMethod(data.rules, f.file)]}</div>
                   </div>
                   <progress value={f.done} max={f.total || 1} />
                   <span className="muted small">{f.done}/{f.total}</span>
@@ -363,7 +394,7 @@ export function Lists({ data, error: loadError, reload: reloadProfile }) {
           onSave={async (v) => { if (await run(() => saveListRow(store, data.rules, tab, form.index, v))) { setForm(null); setToast('Saved. It shows on Today from its date.'); reload(); rulesSaved(); } }} />
       )}
       {newList && (
-        <NewList store={store} today={data.today} run={run} onClose={() => setNewList(false)}
+        <NewList store={store} root={createFolderStore(TaskFolder, folder.uri)} today={data.today} run={run} onClose={() => setNewList(false)}
           onCreated={(file) => { setNewList(false); reloadProfile(); reload(); setOpenFeed(file); }} />
       )}
       {birthdays && (

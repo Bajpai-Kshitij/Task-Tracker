@@ -43,14 +43,14 @@ describe('feedRule', () => {
 
   it('combines the default with the file’s own settings', () => {
     expect(feedRule(rules, 'java.md')).toEqual({
-      per_day: 1, days: ['Sat', 'Sun'], revise_after_days: [2, 5], when_finished: 'stop', important: true,
+      per_day: 1, days: ['Sat', 'Sun'], revise_after_days: [2, 5], when_finished: 'stop', important: true, mix_every_days: 2, pattern_after_days: 7,
     });
     expect(feedRule(rules, 'revision.csv')).toMatchObject({ per_day: 2, revise_after_days: [], when_finished: 'restart' });
   });
 
   it('uses the default for a file dropped in without a rule', () => {
     expect(feedRule(rules, 'new.csv')).toEqual({
-      per_day: 1, days: 'all', revise_after_days: [2, 5], when_finished: 'stop', important: true,
+      per_day: 1, days: 'all', revise_after_days: [2, 5], when_finished: 'stop', important: true, mix_every_days: 2, pattern_after_days: 7,
     });
   });
 });

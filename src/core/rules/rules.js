@@ -115,8 +115,10 @@ const timeOrOff = leaf((v) => (v === '' ? { value: '' } : time.leaf(v)));
 const minutesList = leaf((v) => (Array.isArray(v) && v.length > 0 && v.every((n) => Number.isInteger(n) && n > 0)
   ? { value: [...v] } : { error: 'must be a list of minutes above 0, e.g. [15, 25, 45]' }));
 
+export const REVISION_METHODS = ['off', 'spaced', 'mix', 'pattern'];
 const FEED = {
   per_day: count, days, revise_after_days: revise, when_finished: oneOf(['stop', 'restart']), important: bool,
+  revision: oneOf(REVISION_METHODS), mix_every_days: positive, pattern_after_days: positive,
 };
 const FEEDS = { feeds: true };
 
@@ -238,7 +240,19 @@ export function parseRules(text) {
 
 /** Settings for one feed file: the feed default plus the file's own block. */
 export function feedRule(rules, fileName) {
-  return { ...rules.feeds.default, ...(rules.feeds[fileName] || {}) };
+  return { mix_every_days: 2, pattern_after_days: 7, ...rules.feeds.default, ...(rules.feeds[fileName] || {}) };
+}
+
+/**
+ * How a list is revised: 'off' | 'spaced' (Revise: X after set days) |
+ * 'mix' (every N days a random finished item) | 'pattern' (once a pattern is finished).
+ * A list that only sets revise_after_days is 'spaced'.
+ */
+export function revisionMethod(rules, fileName) {
+  const rule = feedRule(rules, fileName);
+  const method = rule.revision ?? 'spaced';
+  if (method === 'spaced') return rule.revise_after_days.length ? 'spaced' : 'off';
+  return method;
 }
 
 /**

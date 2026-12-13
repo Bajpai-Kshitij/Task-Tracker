@@ -2,7 +2,7 @@
 // the feed files. The files stay readable; titles are keys, so when a title
 // changes the open task that came from it is renamed too.
 import { formatCsv } from '../csv.js';
-import { setChecked } from '../markdown.js';
+import { parseChecklist, setChecked } from '../markdown.js';
 import { readTable, writeTable } from '../store/tables.js';
 import { DONE_COLUMNS, DONE_FILE, readTasks, writeTasks } from '../tasks/taskFiles.js';
 import { checkRecurring, checkReminder, RECURRING_FILE, REMINDERS_FILE } from '../sources.js';
@@ -155,7 +155,8 @@ export async function createFeed(store, name, items = []) {
   if ((await store.readText(`${FEEDS_DIR}/${file}`)) !== null) throw new Error(`A list named "${file}" already exists`);
   const text = file.endsWith('.md')
     ? items.map((i) => `- [${i.done ? 'x' : ' '}] ${i.title}`).join('\n') + (items.length ? '\n' : '')
-    : formatCsv(['id', 'title', 'done'], items.map((i, n) => ({ id: String(n + 1), title: i.title, done: i.done ?? '' })));
+    : formatCsv(items.some((i) => i.pattern) ? ['id', 'title', 'pattern', 'done'] : ['id', 'title', 'done'],
+      items.map((i, n) => ({ id: String(n + 1), title: i.title, pattern: i.pattern ?? '', done: i.done ?? '' })));
   await store.writeText(`${FEEDS_DIR}/${file}`, text);
   return file;
 }
@@ -218,4 +219,10 @@ export function birthdayRows(events, existing) {
     out.push({ title, yearly: `${m[1]}-${m[2]}`, size: 'small', important: 'true' });
   }
   return out;
+}
+
+/** Items from pattern notes: each note is a pattern, its checkboxes are the items. */
+export function itemsFromNotes(notes, today) {
+  return notes.flatMap((n) => parseChecklist(n.text).filter((c) => c.text)
+    .map((c) => ({ title: c.text, done: c.checked ? today : '', pattern: n.title })));
 }

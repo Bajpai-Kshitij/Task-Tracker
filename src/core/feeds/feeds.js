@@ -35,8 +35,13 @@ export async function readFeed(store, name) {
   };
 
   if (name.endsWith('.md')) {
+    // An item's pattern is the nearest heading above it.
+    const lines = text.split(/\r?\n/);
+    const headingAt = [];
+    let heading = '';
+    lines.forEach((l, i) => { const h = /^#{1,6}\s+(.*)$/.exec(l); if (h) heading = h[1].trim(); headingAt[i] = heading; });
     for (const [index, c] of parseChecklist(text).entries()) {
-      if (c.text) add({ key: c.text, title: c.text, done: c.checked ? 'x' : '', index, line: c.line }, `line ${c.line + 1}`);
+      if (c.text) add({ key: c.text, title: c.text, done: c.checked ? 'x' : '', index, line: c.line, pattern: headingAt[c.line] ?? '' }, `line ${c.line + 1}`);
     }
     return { kind: 'md', text, items, problems };
   }
@@ -49,7 +54,7 @@ export async function readFeed(store, name) {
   csv.rows.forEach((row, index) => {
     const title = (row[titleCol] ?? '').trim();
     if (!title) return;
-    add({ key: (row.id ?? '').trim() || title, title, done: (row[doneCol] ?? '').trim(), index }, `row ${index + 2}`);
+    add({ key: (row.id ?? '').trim() || title, title, done: (row[doneCol] ?? '').trim(), index, pattern: (row.pattern ?? '').trim() }, `row ${index + 2}`);
   });
   return { kind: 'csv', text, items, csv, doneCol, problems };
 }
