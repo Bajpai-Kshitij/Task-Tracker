@@ -43,3 +43,21 @@ summary { font-weight: 600; padding: 6px 0; }
 .fab { position: fixed; right: 20px; bottom: 24px; width: 56px; height: 56px; border-radius: 28px; font-size: 28px; background: var(--blue); color: #fff; border: none; box-shadow: 0 2px 8px #0005; }
 .sheet, .dialog { position: fixed; left: 0; right: 0; bottom: 0; background: Canvas; border-top: 1px solid #8886; padding: 16px; display: flex; flex-direction: column; gap: 8px; box-shadow: 0 -4px 16px #0004; max-height: 85vh; overflow: auto; }
 .dialog { position: static; box-shadow: none; border: 1px solid #e0a800; border-radius: 10px; }
+nav { flex-wrap: wrap; }
+nav button { min-width: 64px; }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.scroll { overflow-x: auto; }
+table.habits { border-collapse: collapse; width: 100%; }
+table.habits th, table.habits td { border: 1px solid var(--line); padding: 6px 4px; text-align: center; font-size: 0.9em; }
+table.habits th.name { text-align: left; font-weight: 500; cursor: pointer; }
+table.habits th.today { color: var(--blue); }
+.cell { min-width: 34px; height: 34px; cursor: pointer; user-select: none; -webkit-user-select: none; touch-action: manipulation; }
+.cell.done { background: #2e7d3233; color: #2e7d32; font-weight: 700; }
+.cell.na { background: #75757522; font-size: 0.75em; }
+.cell.missed { background: #c6282822; color: #c62828; }
+.cell.rest, .cell.future { opacity: 0.35; cursor: default; }
+.pct { font-weight: 600; }
+.history { display: flex; align-items: center; gap: 8px; margin: 6px 0; }
+.history > div:first-child { width: 30%; font-size: 0.9em; }
+.bars { display: flex; align-items: flex-end; gap: 2px; height: 32px; flex: 1; }
+.bar { flex: 1; height: var(--h); min-height: 2px; background: #2e7d32; border-radius: 2px; }

@@ -76,7 +76,7 @@ The rules for these files:
 | `reminders.csv` | `title,on,important,done`, optional `id` |
 | `feeds/*.csv` | `title` required. Optional: `notes`, `link`, `done`. The app fills in `done` with the date. |
 | `feeds/*.md` | Each `- [ ] item` line is one feed item. The app ticks it `- [x]` when done. |
-| `habits/habits.csv` | `id,name,days,profile_note` |
+| `habits/habits.csv` | `id,name,days,created,archived` (`days` empty = every day, or `Mon Wed Fri`) |
 | `habits/log.csv` | `date,habit,status,reason` |
 
 **Adding a new daily thing** means dropping `feeds/<name>.csv` with a `title` column. It starts with the default feed rule (one item a day). You can add a block to `rules.yaml` to change that.

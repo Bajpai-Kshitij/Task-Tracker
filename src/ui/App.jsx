@@ -4,17 +4,19 @@ import { PROFILES } from './profileStore.js';
 import { useProfile } from './useProfile.js';
 import { Today } from './screens/Today.jsx';
 import { Matrix } from './screens/Matrix.jsx';
+import { Habits } from './screens/Habits.jsx';
 import { Rules } from './screens/Rules.jsx';
 import { Settings } from './screens/Settings.jsx';
 import './app.css';
 
-const TABS = ['Today', 'Matrix', 'Rules', 'Settings'];
+const TABS = ['Today', 'Matrix', 'Habits', 'Rules', 'Settings'];
 const label = (p) => p[0].toUpperCase() + p.slice(1);
 
 function ProfileScreens({ tab, folder, profile }) {
   const p = useProfile(folder, profile);
   if (tab === 'Today') return <Today profile={profile} {...p} />;
   if (tab === 'Matrix') return <Matrix {...p} />;
+  if (tab === 'Habits') return <Habits {...p} />;
   return <Rules folder={folder} profile={profile} />;
 }
 
