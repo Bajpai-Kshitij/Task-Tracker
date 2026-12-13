@@ -10,7 +10,7 @@ import { FEEDS_DIR, readFeed } from '../feeds/feeds.js';
 
 const KINDS = {
   reminders: { path: REMINDERS_FILE, columns: ['title', 'on', 'important', 'done'], check: checkReminder },
-  recurring: { path: RECURRING_FILE, columns: ['title', 'every', 'days', 'end', 'important', 'size', 'last_done'], check: checkRecurring },
+  recurring: { path: RECURRING_FILE, columns: ['title', 'every', 'days', 'monthly', 'yearly', 'important', 'size', 'last_done'], check: checkRecurring },
 };
 const keyOf = (row) => (row.id ?? '').trim() || (row.title ?? '').trim();
 
@@ -147,13 +147,16 @@ export async function deleteFeedItem(store, name, key) {
   await writeCsvFeed(store, name, feed);
 }
 
-/** Creates feeds/<name>.csv; returns the file name. */
-export async function createFeed(store, name) {
+/** Creates feeds/<name>.csv, optionally with items; returns the file name. */
+export async function createFeed(store, name, items = []) {
   const n = String(name ?? '').trim();
   if (!n || n.startsWith('.') || /[/\\]/.test(n)) throw new Error(`Invalid list name "${n}"`);
   const file = /\.(csv|md)$/i.test(n) ? n : `${n}.csv`;
   if ((await store.readText(`${FEEDS_DIR}/${file}`)) !== null) throw new Error(`A list named "${file}" already exists`);
-  await store.writeText(`${FEEDS_DIR}/${file}`, file.endsWith('.md') ? '' : 'id,title,done\n');
+  const text = file.endsWith('.md')
+    ? items.map((i) => `- [${i.done ? 'x' : ' '}] ${i.title}`).join('\n') + (items.length ? '\n' : '')
+    : formatCsv(['id', 'title', 'done'], items.map((i, n) => ({ id: String(n + 1), title: i.title, done: i.done ?? '' })));
+  await store.writeText(`${FEEDS_DIR}/${file}`, text);
   return file;
 }
 
@@ -161,4 +164,58 @@ export async function createFeed(store, name) {
 export async function readHistory(store) {
   const { rows } = await readTable(store, DONE_FILE, DONE_COLUMNS);
   return rows.map((r, i) => ({ ...r, i })).sort((a, b) => (b.done || '').localeCompare(a.done || '') || b.i - a.i);
+}
+
+/** Deletes one finished row for good. `i` is its position in done.csv (from readHistory). */
+export async function deleteHistoryRow(store, i) {
+  const table = await readTable(store, DONE_FILE, DONE_COLUMNS);
+  if (i < 0 || i >= table.rows.length) return;
+  table.rows.splice(i, 1);
+  await writeTable(store, DONE_FILE, table.header, table.rows);
+}
+
+const TITLE_NAMES = ['title', 'name', 'task', 'topic', 'question', 'item'];
+const DONE_NAMES = ['done', 'completed'];
+
+/** Items from a table (CSV or Excel): the title-like column, else the first. */
+export function itemsFromTable(header, rows) {
+  const names = header.map((h) => String(h ?? '').trim().toLowerCase());
+  const ti = Math.max(0, names.findIndex((h) => TITLE_NAMES.includes(h)));
+  const di = names.findIndex((h) => DONE_NAMES.includes(h));
+  return rows
+    .map((r) => ({ title: String(r[ti] ?? '').trim(), done: di >= 0 ? String(r[di] ?? '').trim() : '' }))
+    .filter((i) => i.title);
+}
+
+/** Items from text or Markdown: one per line; list markers removed; ticked boxes are done. */
+export function itemsFromText(text, today) {
+  const items = [];
+  for (const raw of String(text ?? '').split(/\r?\n/)) {
+    const line = raw.trim();
+    if (!line || line.startsWith('#')) continue;
+    const box = /^[-*+]\s+\[([ xX])\]\s*(.*)$/.exec(line);
+    if (box) { if (box[2].trim()) items.push({ title: box[2].trim(), done: box[1] === ' ' ? '' : today }); continue; }
+    const title = line.replace(/^([-*+]|\d+[.)])\s+/, '').trim();
+    if (title) items.push({ title, done: '' });
+  }
+  return items;
+}
+
+/**
+ * Contact birthdays/anniversaries → yearly repeating rows.
+ * @param {{name: string, type: string, date: string}[]} events date "YYYY-MM-DD" or "--MM-DD"
+ * @param {{title: string}[]} existing rows already in recurring.csv
+ */
+export function birthdayRows(events, existing) {
+  const seen = new Set(existing.map((r) => String(r.title ?? '').toLowerCase()));
+  const out = [];
+  for (const e of events) {
+    const m = /^(?:\d{4}|-)-(\d{2})-(\d{2})$/.exec(String(e.date ?? '').trim());
+    if (!m || !e.name) continue;
+    const title = `${e.name}'s ${e.type}`;
+    if (seen.has(title.toLowerCase())) continue;
+    seen.add(title.toLowerCase());
+    out.push({ title, yearly: `${m[1]}-${m[2]}`, size: 'small', important: 'true' });
+  }
+  return out;
 }

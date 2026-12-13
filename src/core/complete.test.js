@@ -7,7 +7,7 @@ import { storeWith, rulesFrom, rowsOf, seqRandom } from './testing/fixtures.js';
 
 const NOW = new Date('2026-12-08T03:30:00Z'); // Tue 8 Dec, 09:00 IST
 const at = (date) => new Date(`${date}T03:30:00Z`);
-const rules = rulesFrom('day:\n  starts_at: "00:00"\n');
+const rules = rulesFrom('day:\n  starts_at: "00:00"\nfeeds:\n  default: { revise_after_days: [1, 3, 7, 21] }\n');
 
 async function setup(files, r = rules) {
   const store = await storeWith(files);

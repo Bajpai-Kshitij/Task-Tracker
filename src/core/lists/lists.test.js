@@ -1,7 +1,7 @@
 process.env.TZ = 'Asia/Kolkata';
 
 import { describe, it, expect } from 'vitest';
-import { readList, saveListRow, deleteListRow, readFeedItems, saveFeedItem, deleteFeedItem, setFeedItemDone, createFeed, readHistory } from './lists.js';
+import { readList, saveListRow, deleteListRow, readFeedItems, saveFeedItem, deleteFeedItem, setFeedItemDone, createFeed, readHistory, deleteHistoryRow, itemsFromTable, itemsFromText, birthdayRows } from './lists.js';
 import { bringToToday } from '../tasks/actions.js';
 import { dailyRun } from '../dailyRun.js';
 import { storeWith, rulesFrom, rowsOf, seqRandom } from '../testing/fixtures.js';
@@ -91,5 +91,52 @@ describe('history and bringing tasks back', () => {
     const store = await storeWith({ 'tasks.csv': 'id,title,status,show_from\nt-aaaaaaaa,Later one,todo,2026-12-20\n' });
     await bringToToday(store, 't-aaaaaaaa');
     expect((await rowsOf(store, 'tasks.csv'))[0].show_from).toBe('');
+  });
+});
+
+describe('finished history', () => {
+  it('hard-deletes a row, including empty ones', async () => {
+    const store = await storeWith({ 'done.csv': 'id,title,source,ref,created,done,outcome\nt-1,A,,,,2026-12-01,done\n,,,,,,\nt-2,B,,,,2026-12-02,done\n' });
+    const rows = await readHistory(store);
+    await deleteHistoryRow(store, rows.find((r) => r.title === '').i);
+    await deleteHistoryRow(store, rows.find((r) => r.title === 'A').i);
+    expect((await readHistory(store)).map((r) => r.title)).toEqual(['B']);
+  });
+});
+
+describe('new lists from files', () => {
+  it('takes items from a table: a title/name/task/topic column, else the first column', () => {
+    expect(itemsFromTable(['No', 'Topic', 'Completed'], [['1', 'Arrays', '2026-12-01'], ['2', '  ', ''], ['3', 'Trees, graphs', '']])).toEqual([
+      { title: 'Arrays', done: '2026-12-01' }, { title: 'Trees, graphs', done: '' },
+    ]);
+    expect(itemsFromTable(['Question'], [['What is a heap?']])).toEqual([{ title: 'What is a heap?', done: '' }]);
+  });
+
+  it('takes items from text: one per line, list markers removed, ticked boxes done', () => {
+    expect(itemsFromText('# Java\n- [x] Streams\n- [ ] Records\n* Generics\n1. Modules\n\nplain line\n', '2026-12-08')).toEqual([
+      { title: 'Streams', done: '2026-12-08' }, { title: 'Records', done: '' }, { title: 'Generics', done: '' },
+      { title: 'Modules', done: '' }, { title: 'plain line', done: '' },
+    ]);
+  });
+
+  it('creates a list with items and numbered ids', async () => {
+    const store = await storeWith({});
+    await createFeed(store, 'Questions', [{ title: 'A, b', done: '' }, { title: 'C', done: '2026-12-01' }]);
+    expect(await store.readText('feeds/Questions.csv')).toBe('id,title,done\n1,"A, b",\n2,C,2026-12-01\n');
+  });
+});
+
+describe('birthdays and anniversaries', () => {
+  it('turns contact events into yearly repeating rows, skipping ones already there', () => {
+    const events = [
+      { name: 'Asha', type: 'birthday', date: '1990-03-14' },
+      { name: 'Ravi', type: 'birthday', date: '--07-02' },
+      { name: 'Asha', type: 'anniversary', date: '2015-11-20' },
+      { name: 'Bad', type: 'birthday', date: 'soon' },
+    ];
+    expect(birthdayRows(events, [{ title: "Ravi's birthday" }])).toEqual([
+      { title: "Asha's birthday", yearly: '03-14', size: 'small', important: 'true' },
+      { title: "Asha's anniversary", yearly: '11-20', size: 'small', important: 'true' },
+    ]);
   });
 });

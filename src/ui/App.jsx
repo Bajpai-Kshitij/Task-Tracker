@@ -9,6 +9,7 @@ import { Notes } from './screens/Notes.jsx';
 import { Review } from './screens/Review.jsx';
 import { Lists } from './screens/Lists.jsx';
 import { TitleContext } from './title.js';
+import { ErrorBoundary } from './ErrorBoundary.jsx';
 import { Rules } from './screens/Rules.jsx';
 import { Settings } from './screens/Settings.jsx';
 import { TaskFolder } from '../native/taskFolder.js';
@@ -59,7 +60,7 @@ export function App() {
       <TopBar profile={profile} title={title ?? TITLES[page]} onMenu={() => setDrawer(true)} onProfile={() => setSheet(true)} />
       <Drawer open={drawer} page={page} profile={profile} onPick={setPage} onClose={() => setDrawer(false)} />
       <ProfileSheet open={sheet} profile={profile} profiles={PROFILES} onSwitch={switchProfile} onPage={setPage} onClose={() => setSheet(false)} />
-      <main>{body}</main>
+      <main><ErrorBoundary resetKey={`${page}:${profile}`}>{body}</ErrorBoundary></main>
     </div>
     </TitleContext.Provider>
   );

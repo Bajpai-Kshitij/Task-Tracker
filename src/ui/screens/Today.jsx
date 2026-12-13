@@ -4,7 +4,6 @@ import { taskActions } from '../components/taskActions.js';
 import { useDragToBox } from '../components/useDragToBox.js';
 import { Capture } from './Capture.jsx';
 import { FocusTimer, loadFocus, startFocus } from '../components/FocusTimer.jsx';
-import { readHistory } from '../../core/lists/lists.js';
 import { useToast } from '../useToast.js';
 import { GridIcon, ListIcon, PlusIcon, ReviewIcon } from '../icons.jsx';
 
@@ -15,7 +14,6 @@ const BOXES = [
   { q: 3, title: 'Quick', hint: 'not important · urgent' },
   { q: 4, title: 'Drop', hint: 'not important · not urgent' },
 ];
-const OUTCOME = { done: '✓', dropped: 'dropped', missed: 'missed', split: 'split' };
 
 function Section({ title, items, open = false, children }) {
   if (!items.length) return null;
@@ -27,8 +25,11 @@ function Section({ title, items, open = false, children }) {
   );
 }
 
+const BOX_LIMIT = 5;
+
 function MatrixBoard({ tasks, row, onMove }) {
   const ref = useDragToBox(onMove);
+  const [expanded, setExpanded] = useState({});
   return (
     <div className="matrix" ref={ref}>
       {BOXES.map((b) => {
@@ -37,29 +38,16 @@ function MatrixBoard({ tasks, row, onMove }) {
           <div key={b.q} className={`box q${b.q}`} data-q={b.q}>
             <div className="box-head"><b>{b.title}</b><span className="count">{items.length}</span></div>
             <div className="hint">{b.hint}</div>
-            <ul className="tasks">{items.map((t) => row({ ...t, focus: false }))}</ul>
+            <ul className="tasks">{(expanded[b.q] ? items : items.slice(0, BOX_LIMIT)).map((t) => row({ ...t, focus: false }))}</ul>
+            {items.length > BOX_LIMIT && (
+              <button className="link small" onClick={() => setExpanded({ ...expanded, [b.q]: !expanded[b.q] })}>
+                {expanded[b.q] ? 'Show less' : `+${items.length - BOX_LIMIT} more`}
+              </button>
+            )}
           </div>
         );
       })}
     </div>
-  );
-}
-
-function History({ store, version }) {
-  const [rows, setRows] = useState(null);
-  useEffect(() => { readHistory(store).then(setRows, () => setRows([])); }, [store, version]);
-  if (!rows) return null;
-  return (
-    <Section title="Finished" items={rows}>
-      <ul className="list">
-        {rows.slice(0, 200).map((d) => (
-          <li key={d.id + d.i} className="history-row">
-            <span className="grow">{d.title}</span>
-            <span className={`muted small ${d.outcome !== 'done' ? 'warn-text' : ''}`}>{OUTCOME[d.outcome] ?? d.outcome} · {d.done}</span>
-          </li>
-        ))}
-      </ul>
-    </Section>
   );
 }
 
@@ -143,7 +131,7 @@ export function Today({ profile, data, error, busy, act }) {
             <ul className="tasks">{plan.later.map((t) => row({ ...t, notes: `from ${t.show_from}${t.notes ? ` · ${t.notes}` : ''}` }, 'later'))}</ul>
           </Section>
           <Section title="Paused" items={plan.paused} open><ul className="tasks">{plan.paused.map((t) => row(t, 'paused'))}</ul></Section>
-          <History store={data.store} version={data.rows.length} />
+          <p className="muted small">Finished tasks are in Lists → Finished.</p>
         </>
       )}
 

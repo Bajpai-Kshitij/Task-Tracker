@@ -6,15 +6,23 @@ const Q = { 1: 'Do first', 2: 'Schedule', 3: 'Quick', 4: 'Drop' };
 export function Review({ data, error: loadError }) {
   const [review, setReview] = useState(null);
   const [error, setError] = useState('');
+  const [which, setWhich] = useState('this');
   useEffect(() => {
     if (!data) return;
-    weeklyReview(data.store, data.rules).then(setReview, (e) => setError(e.message));
-  }, [data]);
+    weeklyReview(data.store, data.rules, new Date(), which).then(setReview, (e) => setError(e.message));
+  }, [data, which]);
   if (!review) return (error || loadError) ? <p className="error">{error || loadError}</p> : <p>Loading…</p>;
   const r = review;
   return (
     <section className="review">
-      <p className="muted">Last week: {r.week.from} → {r.week.to}</p>
+      <div className="toolbar">
+        <div className="tabs">
+          <button className={which === 'this' ? 'on' : ''} onClick={() => setWhich('this')}>This week</button>
+          <button className={which === 'last' ? 'on' : ''} onClick={() => setWhich('last')}>Last week</button>
+        </div>
+        <span className="muted small">{r.week.from} → {r.week.to}</span>
+      </div>
+      <p className="muted small">What you finished in this week, what is waiting now, habits, lists and focus time.</p>
 
       <h3>Tasks</h3>
       <p>{r.tasks.done} done · {r.tasks.dropped} dropped · {r.tasks.missed} missed</p>

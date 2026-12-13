@@ -1,29 +1,111 @@
 // Lists: everything kept in files, editable here.
-//   Lists     → feeds/*.csv|md (study, implementation …): the next item drips into Today
+//   Lists     → feeds/*.csv|md (study, implementation …): next item drips into Today
 //   Reminders → reminders.csv (show on a date until done)
-//   Repeating → recurring.csv (every N days or on weekdays)
-//   Finished  → done.csv (history)
+//   Repeating → recurring.csv (every day / N days / weekdays / monthly / yearly)
+//   Finished  → done.csv (history; rows can be deleted for good)
 import { useCallback, useEffect, useState } from 'react';
 import {
-  createFeed, deleteFeedItem, deleteListRow, readFeedItems, readHistory, readList, saveFeedItem, saveListRow, setFeedItemDone,
+  birthdayRows, createFeed, deleteFeedItem, deleteHistoryRow, deleteListRow, itemsFromTable, itemsFromText,
+  readFeedItems, readHistory, readList, saveFeedItem, saveListRow, setFeedItemDone,
 } from '../../core/lists/lists.js';
+import { readXlsx } from '../../core/lists/xlsx.js';
+import { parseCsv } from '../../core/csv.js';
 import { feedProgress, listFeedFiles } from '../../core/feeds/feeds.js';
-import { WEEKDAYS } from '../../core/rules/rules.js';
-import { BackIcon, CloseIcon, PlusIcon } from '../icons.jsx';
+import { DEFAULT_RULES_YAML, feedRule, RULES_FILE, WEEKDAYS } from '../../core/rules/rules.js';
+import { setFeedRule } from '../../core/rules/edit.js';
+import { TaskFolder } from '../../native/taskFolder.js';
+import { BackIcon, CloseIcon, ImportIcon, PlusIcon, SettingsIcon } from '../icons.jsx';
 import { useToast } from '../useToast.js';
 
 const TABS = [['lists', 'Lists'], ['reminders', 'Reminders'], ['recurring', 'Repeating'], ['done', 'Finished']];
+const REVISION = [1, 3, 7, 21];
 const prettyFeed = (f) => f.replace(/\.(csv|md)$/i, '').replace(/_/g, ' ');
+const IMPORTANT_HINT = 'Important = it matters for your goals, so it goes to Do first. Not important = Quick.';
 
-function FeedItems({ store, file, today, onBack, run }) {
+async function saveFeedSettings(store, file, settings) {
+  const text = (await store.readText(RULES_FILE)) ?? DEFAULT_RULES_YAML;
+  await store.writeText(RULES_FILE, setFeedRule(text, file, settings));
+}
+
+/** Reads a picked file into list items (Excel, CSV, Markdown or text). */
+async function itemsFromPickedFile(today) {
+  const file = await TaskFolder.pickFile();
+  const bytes = Uint8Array.from(atob(file.base64), (c) => c.charCodeAt(0));
+  const name = file.name.replace(/\.[^.]+$/, '');
+  if (/\.xlsx$/i.test(file.name)) { const t = readXlsx(bytes); return { name, items: itemsFromTable(t.header, t.rows) }; }
+  const text = new TextDecoder().decode(bytes);
+  if (/\.(csv|tsv)$/i.test(file.name)) {
+    const { header, rows } = parseCsv(text);
+    return { name, items: itemsFromTable(header, rows.map((r) => header.map((h) => r[h]))) };
+  }
+  if (/\.xls$/i.test(file.name)) throw new Error('Old .xls files are not supported; save it as .xlsx or .csv');
+  return { name, items: itemsFromText(text, today) };
+}
+
+function ListSettings({ store, file, rules, onSaved, onClose, run }) {
+  const rule = feedRule(rules, file);
+  const [v, setV] = useState({ onToday: rule.per_day > 0, perDay: String(rule.per_day || 1), revise: rule.revise_after_days.length > 0 });
+  return (
+    <div className="sheet">
+      <h3>{prettyFeed(file)} settings</h3>
+      <label className="check"><input type="checkbox" checked={v.onToday} onChange={(e) => setV({ ...v, onToday: e.target.checked })} /> Add items to Today</label>
+      <label className="field">Items on Today at a time<input inputMode="numeric" value={v.perDay} disabled={!v.onToday} onChange={(e) => setV({ ...v, perDay: e.target.value })} /></label>
+      <label className="check"><input type="checkbox" checked={v.revise} onChange={(e) => setV({ ...v, revise: e.target.checked })} /> Needs revision (comes back after 1, 3, 7 and 21 days)</label>
+      <div className="chips end">
+        <button onClick={onClose}>Cancel</button>
+        <button className="primary" onClick={async () => {
+          const ok = await run(() => saveFeedSettings(store, file, {
+            per_day: v.onToday ? Math.max(1, parseInt(v.perDay, 10) || 1) : 0,
+            revise_after_days: v.revise ? REVISION : [],
+          }));
+          if (ok) onSaved();
+        }}>Save</button>
+      </div>
+    </div>
+  );
+}
+
+function NewList({ store, today, onCreated, onClose, run }) {
+  const [v, setV] = useState({ name: '', revise: false, perDay: '1', items: [] });
+  const [note, setNote] = useState('');
+  return (
+    <div className="sheet">
+      <h3>New list</h3>
+      <label className="field">Name<input autoFocus value={v.name} onChange={(e) => setV({ ...v, name: e.target.value })} placeholder="e.g. Coding questions" /></label>
+      <label className="check"><input type="checkbox" checked={v.revise} onChange={(e) => setV({ ...v, revise: e.target.checked })} /> Needs revision (comes back after 1, 3, 7 and 21 days)</label>
+      <label className="field">Items on Today at a time<input inputMode="numeric" value={v.perDay} onChange={(e) => setV({ ...v, perDay: e.target.value })} /></label>
+      <button onClick={() => run(async () => {
+        const got = await itemsFromPickedFile(today);
+        setV((cur) => ({ ...cur, items: got.items, name: cur.name || got.name }));
+        setNote(`${got.items.length} items found${got.items.some((i) => i.done) ? `, ${got.items.filter((i) => i.done).length} already done` : ''}.`);
+      })}><ImportIcon /> Fill from a file (Excel, CSV, Markdown, text)</button>
+      {note && <p className="muted small">{note}</p>}
+      <div className="chips end">
+        <button onClick={onClose}>Cancel</button>
+        <button className="primary" disabled={!v.name.trim()} onClick={async () => {
+          let file;
+          const ok = await run(async () => {
+            file = await createFeed(store, v.name, v.items);
+            await saveFeedSettings(store, file, { per_day: Math.max(0, parseInt(v.perDay, 10) || 1), revise_after_days: v.revise ? REVISION : [] });
+          });
+          if (ok) onCreated(file);
+        }}>Create</button>
+      </div>
+    </div>
+  );
+}
+
+function FeedItems({ store, file, today, rules, onBack, onRulesChanged, run }) {
   const [items, setItems] = useState(null);
   const [adding, setAdding] = useState('');
-  const [editing, setEditing] = useState(null); // {key, title}
+  const [editing, setEditing] = useState(null);
   const [showDone, setShowDone] = useState(false);
+  const [settings, setSettings] = useState(false);
   const reload = useCallback(async () => setItems(await readFeedItems(store, file)), [store, file]);
   useEffect(() => { reload().catch(() => setItems([])); }, [reload]);
   const act = async (fn) => { if (await run(fn)) await reload(); };
   if (!items) return <p className="empty">Loading…</p>;
+  const rule = feedRule(rules, file);
   const visible = showDone ? items : items.filter((i) => !i.done);
   const doneCount = items.filter((i) => i.done).length;
 
@@ -32,8 +114,12 @@ function FeedItems({ store, file, today, onBack, run }) {
       <div className="note-bar">
         <button className="icon-btn" aria-label="Back" onClick={onBack}><BackIcon /></button>
         <b className="grow ellipsis">{prettyFeed(file)}</b>
-        <span className="muted small">{doneCount}/{items.length} done</span>
+        <span className="muted small">{doneCount}/{items.length}</span>
+        <button className="icon-btn" aria-label="List settings" onClick={() => setSettings(true)}><SettingsIcon /></button>
       </div>
+      <p className="muted small">
+        {rule.per_day === 0 ? 'Not added to Today.' : `${rule.per_day} on Today at a time.`} {rule.revise_after_days.length ? 'Revised after 1, 3, 7, 21 days.' : 'No revision.'}
+      </p>
       <form className="add-row" onSubmit={(e) => { e.preventDefault(); if (adding.trim()) act(() => saveFeedItem(store, file, null, adding)).then(() => setAdding('')); }}>
         <input placeholder="Add an item" value={adding} onChange={(e) => setAdding(e.target.value)} />
         <button className="primary" type="submit" aria-label="Add"><PlusIcon /></button>
@@ -56,54 +142,115 @@ function FeedItems({ store, file, today, onBack, run }) {
         ))}
         {visible.length === 0 && <li className="muted">Nothing here.</li>}
       </ul>
+      {settings && <ListSettings store={store} file={file} rules={rules} run={run} onClose={() => setSettings(false)} onSaved={() => { setSettings(false); onRulesChanged(); }} />}
     </div>
   );
 }
 
-function RowForm({ kind, initial, onSave, onDelete, onClose }) {
-  const [v, setV] = useState({ title: '', on: '', every: '', days: '', end: '', size: '', important: '', ...initial });
-  const set = (k) => (e) => setV({ ...v, [k]: e.target.value });
+const MODES = [['daily', 'Every day'], ['every', 'Every N days'], ['weekdays', 'Weekdays'], ['monthly', 'Monthly'], ['yearly', 'Yearly']];
+const modeOf = (r) => (r?.yearly ? 'yearly' : r?.monthly ? 'monthly' : r?.days ? 'weekdays' : r?.every && r.every !== '1' ? 'every' : 'daily');
+
+function RepeatForm({ initial, onSave, onDelete, onClose }) {
+  const [mode, setMode] = useState(modeOf(initial));
+  const [v, setV] = useState({ title: '', every: '2', days: '', monthly: '', yearly: '', size: 'small', important: '', ...initial });
   const days = v.days ? v.days.split(/\s+/).filter(Boolean) : [];
-  const toggleDay = (d) => setV({ ...v, days: WEEKDAYS.filter((x) => (x === d ? !days.includes(d) : days.includes(x))).join(' ') });
+  const monthDays = v.monthly ? v.monthly.split(/[\s,]+/).filter(Boolean) : [];
+  const toggle = (list, x) => (list.includes(x) ? list.filter((d) => d !== x) : [...list, x]);
+  const yearlyDate = v.yearly ? `2028-${v.yearly}` : '';
+  const save = () => onSave({
+    title: v.title, size: v.size || 'small', important: v.important,
+    every: mode === 'every' ? v.every : '', days: mode === 'weekdays' ? v.days : '',
+    monthly: mode === 'monthly' ? v.monthly : '', yearly: mode === 'yearly' ? v.yearly : '',
+  });
   return (
     <div className="sheet">
-      <h3>{initial ? 'Edit' : 'New'} {kind === 'reminders' ? 'reminder' : 'repeating task'}</h3>
-      <label className="field">Title<input autoFocus value={v.title} onChange={set('title')} /></label>
-      {kind === 'reminders' ? (
-        <label className="field">On<input type="date" value={v.on} onChange={set('on')} /></label>
-      ) : (
-        <>
-          <label className="field">Every how many days (empty = every day)<input inputMode="numeric" value={v.every} onChange={set('every')} /></label>
-          <div className="field">Or only on
-            <div className="sizes">{WEEKDAYS.map((d) => <button key={d} className={days.includes(d) ? 'on' : ''} onClick={() => toggleDay(d)}>{d.slice(0, 2)}</button>)}</div>
-          </div>
-          <label className="field">Until (optional)<input type="date" value={v.end} onChange={set('end')} /></label>
-          <div className="field">Size
-            <div className="sizes">{['', 'small', 'medium', 'big'].map((s) => <button key={s} className={v.size === s ? 'on' : ''} onClick={() => setV({ ...v, size: s })}>{s || 'default'}</button>)}</div>
-          </div>
-        </>
+      <h3>{initial ? 'Edit' : 'New'} repeating task</h3>
+      <label className="field">Title<input autoFocus value={v.title} onChange={(e) => setV({ ...v, title: e.target.value })} /></label>
+      <div className="tabs">{MODES.map(([k, label]) => <button key={k} className={mode === k ? 'on' : ''} onClick={() => setMode(k)}>{label}</button>)}</div>
+      {mode === 'every' && <label className="field">Every how many days<input inputMode="numeric" value={v.every} onChange={(e) => setV({ ...v, every: e.target.value })} /></label>}
+      {mode === 'weekdays' && (
+        <div className="sizes">{WEEKDAYS.map((d) => (
+          <button key={d} className={days.includes(d) ? 'on' : ''} onClick={() => setV({ ...v, days: WEEKDAYS.filter((x) => toggle(days, d).includes(x)).join(' ') })}>{d.slice(0, 2)}</button>
+        ))}</div>
       )}
+      {mode === 'monthly' && (
+        <div className="month-grid">{Array.from({ length: 31 }, (_, i) => String(i + 1)).map((d) => (
+          <button key={d} className={monthDays.includes(d) ? 'on' : ''} onClick={() => setV({ ...v, monthly: toggle(monthDays, d).sort((a, b) => a - b).join(' ') })}>{d}</button>
+        ))}</div>
+      )}
+      {mode === 'yearly' && <label className="field">Every year on<input type="date" value={yearlyDate} onChange={(e) => setV({ ...v, yearly: e.target.value.slice(5) })} /></label>}
+      <div className="field">How big
+        <div className="sizes">{['small', 'medium', 'big'].map((s) => <button key={s} className={v.size === s ? 'on' : ''} onClick={() => setV({ ...v, size: s })}>{s}</button>)}</div>
+      </div>
       <label className="check"><input type="checkbox" checked={v.important !== 'false'} onChange={(e) => setV({ ...v, important: e.target.checked ? '' : 'false' })} /> Important</label>
+      <p className="muted small">{IMPORTANT_HINT}</p>
       <div className="chips end">
         {onDelete && <button className="danger" onClick={onDelete}>Delete</button>}
         <button onClick={onClose}>Cancel</button>
-        <button className="primary" onClick={() => onSave(v)}>Save</button>
+        <button className="primary" onClick={save}>Save</button>
+      </div>
+    </div>
+  );
+}
+
+function ReminderForm({ initial, onSave, onDelete, onClose }) {
+  const [v, setV] = useState({ title: '', on: '', size: 'small', important: '', ...initial });
+  return (
+    <div className="sheet">
+      <h3>{initial ? 'Edit' : 'New'} reminder</h3>
+      <label className="field">Title<input autoFocus value={v.title} onChange={(e) => setV({ ...v, title: e.target.value })} /></label>
+      <label className="field">On<input type="date" value={v.on} onChange={(e) => setV({ ...v, on: e.target.value })} /></label>
+      <div className="field">How big
+        <div className="sizes">{['small', 'medium', 'big'].map((s) => <button key={s} className={(v.size || 'small') === s ? 'on' : ''} onClick={() => setV({ ...v, size: s })}>{s}</button>)}</div>
+      </div>
+      <label className="check"><input type="checkbox" checked={v.important !== 'false'} onChange={(e) => setV({ ...v, important: e.target.checked ? '' : 'false' })} /> Important</label>
+      <p className="muted small">{IMPORTANT_HINT}</p>
+      <div className="chips end">
+        {onDelete && <button className="danger" onClick={onDelete}>Delete</button>}
+        <button onClick={onClose}>Cancel</button>
+        <button className="primary" onClick={() => onSave({ title: v.title, on: v.on, size: v.size, important: v.important })}>Save</button>
+      </div>
+    </div>
+  );
+}
+
+function BirthdayImport({ rows, onAdd, onClose }) {
+  const [picked, setPicked] = useState(() => new Set(rows.map((r) => r.title)));
+  return (
+    <div className="sheet">
+      <h3>Birthdays and anniversaries</h3>
+      <p className="muted small">From your phone's contacts. Each becomes a yearly repeating task.</p>
+      {rows.length === 0 && <p className="muted">None found that are not already added.</p>}
+      <ul className="list">
+        {rows.map((r) => (
+          <li key={r.title} className="item-row">
+            <input type="checkbox" checked={picked.has(r.title)} onChange={() => { const n = new Set(picked); n.has(r.title) ? n.delete(r.title) : n.add(r.title); setPicked(n); }} />
+            <span className="grow">{r.title}</span><span className="muted small">{r.yearly}</span>
+          </li>
+        ))}
+      </ul>
+      <div className="chips end">
+        <button onClick={onClose}>Cancel</button>
+        <button className="primary" disabled={picked.size === 0} onClick={() => onAdd(rows.filter((r) => picked.has(r.title)))}>Add {picked.size}</button>
       </div>
     </div>
   );
 }
 
 function describeRepeat(r) {
-  const days = r.days ? `on ${r.days.split(/\s+/).join(', ')}` : r.every && r.every !== '1' ? `every ${r.every} days` : 'every day';
-  return `${days}${r.end ? ` · until ${r.end}` : ''}${r.last_done ? ` · last ${r.last_done}` : ''}`;
+  if (r.yearly) return `every year on ${r.yearly}`;
+  if (r.monthly) return `monthly on ${r.monthly.split(/[\s,]+/).join(', ')}`;
+  if (r.days) return `on ${r.days.split(/\s+/).join(', ')}`;
+  return `${r.every && r.every !== '1' ? `every ${r.every} days` : 'every day'}${r.last_done ? ` · last ${r.last_done}` : ''}`;
 }
 
-export function Lists({ data, error: loadError }) {
+export function Lists({ data, error: loadError, reload: reloadProfile }) {
   const [tab, setTab] = useState('lists');
-  const [feeds, setFeeds] = useState(null);
+  const [view, setView] = useState({ tab: null, rows: [] }); // rows always belong to view.tab
   const [openFeed, setOpenFeed] = useState(null);
-  const [rows, setRows] = useState([]);
-  const [form, setForm] = useState(null); // {index, row} | {index: null}
+  const [form, setForm] = useState(null);
+  const [newList, setNewList] = useState(false);
+  const [birthdays, setBirthdays] = useState(null);
   const [error, setError] = useState('');
   const [toast, setToast] = useToast();
   const store = data?.store;
@@ -111,21 +258,29 @@ export function Lists({ data, error: loadError }) {
   const reload = useCallback(async () => {
     if (!store) return;
     try {
-      if (tab === 'lists') setFeeds(await Promise.all((await listFeedFiles(store)).map((f) => feedProgress(store, f))));
-      else if (tab === 'done') setRows(await readHistory(store));
-      else setRows(await readList(store, tab));
+      let rows;
+      if (tab === 'lists') rows = await Promise.all((await listFeedFiles(store)).map((f) => feedProgress(store, f)));
+      else if (tab === 'done') rows = await readHistory(store);
+      else rows = await readList(store, tab);
+      setView({ tab, rows });
     } catch (e) { setError(e.message); }
   }, [store, tab]);
   useEffect(() => { reload(); }, [reload]);
 
   const run = async (fn) => {
-    try { await fn(); setError(''); return true; } catch (e) { setError(e.message); return false; }
+    try { await fn(); setError(''); return true; } catch (e) { if (e.code !== 'CANCELLED') setError(e.message); return false; }
   };
   if (!data) return loadError ? <p className="error">{loadError}</p> : <p className="empty">Loading…</p>;
 
   if (openFeed) {
-    return <FeedItems store={store} file={openFeed} today={data.today} run={run} onBack={() => { setOpenFeed(null); reload(); }} />;
+    return (
+      <FeedItems store={store} file={openFeed} today={data.today} rules={data.rules} run={run}
+        onRulesChanged={() => { reloadProfile(); setToast('List settings saved.'); }}
+        onBack={() => { setOpenFeed(null); reload(); }} />
+    );
   }
+  const rows = view.tab === tab ? view.rows : null;
+  const rulesSaved = () => reloadProfile();
 
   return (
     <section>
@@ -134,61 +289,92 @@ export function Lists({ data, error: loadError }) {
       </div>
       {error && <p className="banner error">{error}</p>}
       {toast && <p className="banner toast">{toast}</p>}
+      {!rows && <p className="empty">Loading…</p>}
 
-      {tab === 'lists' && (
+      {rows && tab === 'lists' && (
         <>
-          <p className="muted small">Each list sends its next item to Today. Tap a list to see and edit every item.</p>
+          <p className="muted small">Each list sends its next item to Today. Tap a list to see and edit every item; ⚙ inside sets revision and how many go to Today.</p>
           <ul className="list">
-            {(feeds ?? []).map((f) => (
-              <li key={f.file} onClick={() => setOpenFeed(f.file)}>
-                <span className="grow">{prettyFeed(f.file)}</span>
-                <progress value={f.done} max={f.total || 1} />
-                <span className="muted small">{f.done}/{f.total}</span>
-              </li>
-            ))}
-            {feeds && feeds.length === 0 && <li className="muted">No lists yet.</li>}
+            {rows.map((f) => {
+              const rule = feedRule(data.rules, f.file);
+              return (
+                <li key={f.file} onClick={() => setOpenFeed(f.file)}>
+                  <div className="grow">
+                    <div>{prettyFeed(f.file)}</div>
+                    <div className="muted small">{rule.per_day === 0 ? 'not on Today' : `${rule.per_day} at a time`}{rule.revise_after_days.length ? ' · revision' : ''}</div>
+                  </div>
+                  <progress value={f.done} max={f.total || 1} />
+                  <span className="muted small">{f.done}/{f.total}</span>
+                </li>
+              );
+            })}
+            {rows.length === 0 && <li className="muted">No lists yet.</li>}
           </ul>
         </>
       )}
 
-      {(tab === 'reminders' || tab === 'recurring') && (
-        <ul className="list">
-          {rows.map(({ index, row }) => (
-            <li key={index} onClick={() => setForm({ index, row })}>
-              <div className="grow">
-                <div className={row.done ? 'struck' : ''}>{row.title}</div>
-                <div className="muted small">{tab === 'reminders' ? `${row.on}${row.done ? ` · done ${row.done}` : ''}` : describeRepeat(row)}</div>
-              </div>
-            </li>
-          ))}
-          {rows.length === 0 && <li className="muted">Nothing yet.</li>}
-        </ul>
+      {rows && (tab === 'reminders' || tab === 'recurring') && (
+        <>
+          {tab === 'recurring' && (
+            <button className="wide" onClick={() => run(async () => {
+              const { events } = await TaskFolder.readContactEvents();
+              setBirthdays(birthdayRows(events, rows.map((r) => r.row)));
+            })}>🎂 Import birthdays and anniversaries from contacts</button>
+          )}
+          <ul className="list">
+            {rows.map(({ index, row }) => (
+              <li key={index} onClick={() => setForm({ index, row })}>
+                <div className="grow">
+                  <div className={row.done ? 'struck' : ''}>{row.title}</div>
+                  <div className="muted small">{tab === 'reminders' ? `${row.on}${row.done ? ` · done ${row.done}` : ''}` : describeRepeat(row)} · {row.size || 'small'}</div>
+                </div>
+              </li>
+            ))}
+            {rows.length === 0 && <li className="muted">Nothing yet.</li>}
+          </ul>
+        </>
       )}
 
-      {tab === 'done' && (
+      {rows && tab === 'done' && (
         <ul className="list">
-          {rows.slice(0, 300).map((d) => (
-            <li key={d.id + d.i} className="history-row">
-              <span className="grow">{d.title}</span>
-              <span className="muted small">{d.outcome} · {d.done}</span>
+          {rows.slice(0, 500).map((d) => (
+            <li key={d.i} className="item-row">
+              <div className="grow">
+                <div className={d.title ? '' : 'muted'}>{d.title || '(empty row)'}</div>
+                <div className="muted small">{d.outcome || '—'} · {d.done || 'no date'}</div>
+              </div>
+              <button className="icon-btn small" aria-label="Delete" onClick={async () => {
+                if (window.confirm(`Delete "${d.title || 'this empty row'}" from history for good?`) && await run(() => deleteHistoryRow(store, d.i))) reload();
+              }}><CloseIcon /></button>
             </li>
           ))}
           {rows.length === 0 && <li className="muted">Nothing finished yet.</li>}
         </ul>
       )}
 
-      {form && (
-        <RowForm kind={tab} initial={form.row} onClose={() => setForm(null)}
-          onDelete={form.index !== null ? async () => { if (window.confirm('Delete this?') && await run(() => deleteListRow(store, tab, form.index))) { setForm(null); reload(); } } : null}
-          onSave={async (v) => { if (await run(() => saveListRow(store, data.rules, tab, form.index, v))) { setForm(null); setToast('Saved. It shows on Today when due.'); reload(); } }} />
+      {form && tab === 'recurring' && (
+        <RepeatForm initial={form.row} onClose={() => setForm(null)}
+          onDelete={form.index !== null ? async () => { if (window.confirm('Delete this repeating task?') && await run(() => deleteListRow(store, tab, form.index))) { setForm(null); reload(); } } : null}
+          onSave={async (v) => { if (await run(() => saveListRow(store, data.rules, tab, form.index, v))) { setForm(null); setToast('Saved. It shows on Today on its day.'); reload(); rulesSaved(); } }} />
       )}
-      {tab !== 'done' && !form && (
-        <button className="fab" aria-label="Add" onClick={async () => {
-          if (tab === 'lists') {
-            const name = window.prompt('Name of the new list');
-            if (name && await run(() => createFeed(store, name))) reload();
-          } else setForm({ index: null, row: null });
-        }}><PlusIcon /></button>
+      {form && tab === 'reminders' && (
+        <ReminderForm initial={form.row} onClose={() => setForm(null)}
+          onDelete={form.index !== null ? async () => { if (window.confirm('Delete this reminder?') && await run(() => deleteListRow(store, tab, form.index))) { setForm(null); reload(); } } : null}
+          onSave={async (v) => { if (await run(() => saveListRow(store, data.rules, tab, form.index, v))) { setForm(null); setToast('Saved. It shows on Today from its date.'); reload(); rulesSaved(); } }} />
+      )}
+      {newList && (
+        <NewList store={store} today={data.today} run={run} onClose={() => setNewList(false)}
+          onCreated={(file) => { setNewList(false); reloadProfile(); reload(); setOpenFeed(file); }} />
+      )}
+      {birthdays && (
+        <BirthdayImport rows={birthdays} onClose={() => setBirthdays(null)}
+          onAdd={async (picked) => {
+            const ok = await run(async () => { for (const r of picked) await saveListRow(store, data.rules, 'recurring', null, r); });
+            if (ok) { setBirthdays(null); setToast(`Added ${picked.length}.`); reload(); }
+          }} />
+      )}
+      {tab !== 'done' && !form && !newList && !birthdays && (
+        <button className="fab" aria-label="Add" onClick={() => (tab === 'lists' ? setNewList(true) : setForm({ index: null, row: null }))}><PlusIcon /></button>
       )}
     </section>
   );

@@ -197,3 +197,52 @@ describe('dailyRun: automatic rules', () => {
     expect((await rowsOf(store, 'done.csv')).map((d) => [d.title, d.done, d.outcome])).toEqual([['Water plants', '2026-12-09', 'missed']]);
   });
 });
+
+describe('dailyRun: monthly, yearly, and due today', () => {
+  const at = (date) => new Date(`${date}T03:30:00Z`);
+  const titlesOn = async (files, date) => {
+    const store = await storeWith(files);
+    await run(store, rules, at(date));
+    return (await rowsOf(store, 'tasks.csv')).map((t) => t.title);
+  };
+
+  it('repeats monthly on given days, using the last day for short months', async () => {
+    const files = { 'recurring.csv': 'title,monthly\nPay rent,4\nMonth end,31\nTwice,1 15\n' };
+    expect(await titlesOn(files, '2026-12-04')).toEqual(['Pay rent']);
+    expect(await titlesOn(files, '2027-02-28')).toEqual(['Month end']);
+    expect(await titlesOn(files, '2026-12-15')).toEqual(['Twice']);
+    expect(await titlesOn(files, '2026-12-05')).toEqual([]);
+  });
+
+  it('repeats yearly on a date (29 Feb falls on 28 Feb in other years)', async () => {
+    const files = { 'recurring.csv': 'title,yearly\nAsha birthday,12-08\nLeap,02-29\n' };
+    expect(await titlesOn(files, '2026-12-08')).toEqual(['Asha birthday']);
+    expect(await titlesOn(files, '2027-02-28')).toEqual(['Leap']);
+    expect(await titlesOn(files, '2028-02-28')).toEqual([]);
+  });
+
+  it('does not add a monthly or yearly task twice on its day', async () => {
+    const store = await storeWith({ 'recurring.csv': 'title,yearly,last_done\nB,12-08,2026-12-08\n' });
+    await run(store, rules, at('2026-12-08'));
+    expect(await rowsOf(store, 'tasks.csv')).toEqual([]);
+  });
+
+  it('rejects bad monthly or yearly values', async () => {
+    const store = await storeWith({ 'recurring.csv': 'title,monthly,yearly\nA,32,\nB,,13-01\n' });
+    expect((await run(store)).problems).toEqual([
+      'recurring.csv row 2: monthly must be days of the month 1-31, e.g. "4" or "1 15"',
+      'recurring.csv row 3: yearly must be a date like 12-25 (month-day)',
+    ]);
+  });
+
+  it('makes reminders and repeating tasks due that day, small unless set', async () => {
+    const store = await storeWith({
+      'reminders.csv': 'title,on\nPay fee,2026-12-05\n',
+      'recurring.csv': 'title,every,size\nWater plants,1,\nDeep clean,1,big\n',
+    });
+    await run(store);
+    expect((await rowsOf(store, 'tasks.csv')).map((t) => [t.title, t.due, t.size])).toEqual([
+      ['Water plants', '2026-12-08', 'small'], ['Deep clean', '2026-12-08', 'big'], ['Pay fee', '2026-12-05', 'small'],
+    ]);
+  });
+});

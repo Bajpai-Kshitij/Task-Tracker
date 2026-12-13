@@ -12,7 +12,7 @@ export const DEFAULT_RULES = Object.freeze({
   importance: { default: true },
   size: { default: 'medium' },
   feeds: {
-    default: { per_day: 1, days: 'all', revise_after_days: [1, 3, 7, 21], when_finished: 'stop', important: true },
+    default: { per_day: 1, days: 'all', revise_after_days: [], when_finished: 'stop', important: true },
   },
   automatic: { carry_over_unfinished: true, ask_after_postponed: 3, pause_not_important_after_days: 14 },
   habits: {
@@ -47,11 +47,11 @@ feeds:
   default:
     per_day: 1                # items open at a time; finishing one pulls the next (0 = paused)
     days: all                 # or a list, e.g. [Sat, Sun]
-    revise_after_days: [1, 3, 7, 21]   # a done item comes back to revise; [] = never
+    revise_after_days: []     # e.g. [1, 3, 7, 21]: a done item comes back to revise
     when_finished: stop       # or restart: begin the file again from the top
     important: true
-  # study.csv: { per_day: 1 }
-  # revision.csv: { per_day: 2, revise_after_days: [], when_finished: restart }
+  # study.csv: { revise_after_days: [1, 3, 7, 21] }
+  # revision.csv: { per_day: 2, when_finished: restart }
   # java.md: { days: [Sat, Sun] }
 
 automatic:

@@ -155,11 +155,11 @@ describe('describeRules', () => {
   const text = describeRules(rules).flatMap((s) => s.lines);
 
   it('explains each feed in plain words', () => {
-    expect(text).toContain('study.csv: 1 item at a time, every day. When done, it comes back to revise after 1, 3, 7 and 21 days.');
+    expect(text).toContain('study.csv: 1 item at a time, every day. No revision.');
     expect(text).toContain('java.md: 1 item at a time, on Sat and Sun. No revision.');
     expect(text).toContain('revision.csv: 2 items at a time, every day. No revision. When the file is finished, it starts again from the top.');
     expect(text).toContain('old.csv: paused.');
-    expect(text).toContain('Any other file in feeds/: 1 item at a time, every day. When done, it comes back to revise after 1, 3, 7 and 21 days.');
+    expect(text).toContain('Any other file in feeds/: 1 item at a time, every day. No revision.');
   });
 
   it('explains the day, the matrix and habits', () => {
@@ -202,5 +202,32 @@ describe('setRuleValue (Settings edits rules.yaml in place)', () => {
     const { setRuleValue } = await import('./edit.js');
     expect(() => setRuleValue('', ['focus', 'default_minutes'], 0)).toThrow(/1 or more/);
     expect(() => setRuleValue('day:\n  limit: { big: 1 }\n', ['day', 'limit', 'big'], 2)).toThrow(/by hand/);
+  });
+});
+
+describe('revision is opt-in per list', () => {
+  it('defaults to no revision', () => {
+    expect(parseRules('').rules.feeds.default.revise_after_days).toEqual([]);
+  });
+});
+
+describe('setFeedRule (list settings from the app)', () => {
+  it('writes or replaces one list\'s line under feeds:', async () => {
+    const { setFeedRule } = await import('./edit.js');
+    const text = 'feeds:\n  default:\n    per_day: 1\n  study.csv: { per_day: 1 }   # mine\n  java.md:\n    days: [Sat]\n\nweek:\n  starts_on: Mon\n';
+    const a = setFeedRule(text, 'study.csv', { revise_after_days: [1, 3, 7, 21] });
+    expect(a).toBe('feeds:\n  default:\n    per_day: 1\n  study.csv: { per_day: 1, revise_after_days: [1, 3, 7, 21] }   # mine\n  java.md:\n    days: [Sat]\n\nweek:\n  starts_on: Mon\n');
+    const b = setFeedRule(a, 'java.md', { per_day: 0 });
+    expect(b).toContain('  java.md: { days: [Sat], per_day: 0 }\n\nweek:');
+    const c = setFeedRule(b, 'New list.csv', { revise_after_days: [] });
+    expect(parseRules(c).rules.feeds['New list.csv']).toEqual({ revise_after_days: [] });
+    expect(setFeedRule('', 'a.csv', { per_day: 2 })).toBe('feeds:\n  a.csv: { per_day: 2 }\n');
+  });
+
+  it('quotes file names that need it and checks the result', async () => {
+    const { setFeedRule } = await import('./edit.js');
+    const t = setFeedRule('', 'Coding: hard.csv', { per_day: 1 });
+    expect(parseRules(t).rules.feeds['Coding: hard.csv']).toEqual({ per_day: 1 });
+    expect(() => setFeedRule('', 'a.csv', { per_day: -1 })).toThrow(/0 or more/);
   });
 });

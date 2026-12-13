@@ -8,7 +8,7 @@ Status: agreed design, ready to build.
 | Devices | One phone. No sync engine and no event log. |
 | Storage | **Plain files** (CSV and Markdown) are the source of truth. You can read and edit them by hand. |
 | Profiles | **Personal** and **Work** are fully separate: separate folders, tasks, habits and rules (notes are shared, see below). |
-| Lists | Menu → Lists: every feed (add, rename, tick, delete items; new lists), reminders, repeating tasks and finished history, editable in the app; renaming keeps the open task in step. |
+| Lists | Menu → Lists: every feed (add, rename, tick, delete items; new lists, empty or filled from Excel/CSV/Markdown/text; per-list revision, items at a time, or not on Today), reminders, repeating tasks and finished history, editable in the app; renaming keeps the open task in step. |
 | Settings | Notification times (habit prompt, reminders, focus end) and focus minutes/choices are edited in Settings and written into `rules.yaml` in place (`notifications:` and `focus:` sections). |
 | Samsung Notes | Can be opened, and a note can be sent to it (share sheet: pick a note or make a new one). Android offers no way to edit an existing Samsung note from another app. |
 | Navigation | Top bar: menu (left) → Today (default), Habits, Lists, Notes, Review; profile circle (right) → switch profile, Settings, Rules. Today has List, Matrix (long-press and drag between boxes) and All (every task, plus finished history) views. The page title (or notes path) sits in the middle of the top bar. |
@@ -19,7 +19,7 @@ Status: agreed design, ready to build.
 | Passwords | **Out of scope.** |
 | Importance | **Everything starts important**; you tap to lower it. |
 | Daily limit | **1-3-5 rule**: max 1 big, 3 medium and 5 small tasks. Capture asks only for size (one tap, default medium). |
-| Revision | **Spaced revision** for feed items: back after 1, 3, 7 and 21 days, then retired. Each round is counted from when the previous one was done. Revisions are ordinary tasks hidden until their `show_from` date. Configurable per feed. |
+| Revision | **Opt-in per list** (asked when a list is created, changeable in its ⚙ settings). When on, an item comes back after 1, 3, 7 and 21 days, then retires. Each round is counted from when the previous one was done. Revisions are ordinary tasks hidden until their `show_from` date. Configurable per feed. |
 | Work profile | Shows only when you switch to it by hand. |
 | Stack | Capacitor 6, React 18, Vite, Vitest, plain JS. Folder access uses the Android folder picker, as in Expense Tracker. |
 
@@ -76,7 +76,7 @@ The rules for these files:
 |---|---|
 | `tasks.csv` | `id,title,status,important,urgent,due,show_from,size,source,ref,created,postponed,notes`. `ref` says where a task came from, e.g. `study.csv#12`, `study.csv#12@2` (revision round 2), `recurring.csv#Gym`. |
 | `done.csv` | `id,title,source,created,done,outcome` (outcome: done / dropped) |
-| `recurring.csv` | `title,every,days,end,important,size,last_done`, optional `id` (e.g. `every=1` for daily, `days=Mon Wed Fri`) |
+| `recurring.csv` | `title` plus one of `every` (days), `days` (`Mon Wed Fri`), `monthly` (`4` or `1 15`), `yearly` (`12-25`); `important`, `size` (small by default), `last_done`, optional `id`. Due on its day, so it lands in Do first / Quick. Birthdays and anniversaries can be imported from contacts as yearly rows. |
 | `reminders.csv` | `title,on,important,done`, optional `id` |
 | `feeds/*.csv` | `title` required. Optional: `notes`, `link`, `done`. The app fills in `done` with the date. |
 | `feeds/*.md` | Each `- [ ] item` line is one feed item. The app ticks it `- [x]` when done. |

@@ -79,3 +79,12 @@ describe('weeklyReview', () => {
     expect(review.habits).toEqual([]);
   });
 });
+
+describe('weeklyReview: this week', () => {
+  it('can show the week so far', async () => {
+    const store = await storeWith({ 'done.csv': 'id,title,source,ref,created,done,outcome\nt-1,A,manual,,,2026-12-14,done\nt-2,B,manual,,,2026-12-13,done\n' });
+    const review = await weeklyReview(store, rules, NOW, 'this');
+    expect(review.week).toEqual({ from: '2026-12-14', to: '2026-12-20' });
+    expect(review.tasks.done).toBe(1);
+  });
+});

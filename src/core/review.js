@@ -8,11 +8,12 @@ import { activeHabits, readLog } from './habits/habits.js';
 import { reasonsBreakdown, score } from './habits/stats.js';
 import { focusSummary, readFocus } from './focus.js';
 
-export async function weeklyReview(store, rules, now = new Date()) {
+/** @param {'last'|'this'} which last full week, or this week so far */
+export async function weeklyReview(store, rules, now = new Date(), which = 'last') {
   const today = toLocalDate(now, rules.day.starts_at);
   const thisWeek = weekStart(today, rules.week.starts_on);
-  const from = addDays(thisWeek, -7);
-  const to = addDays(thisWeek, -1);
+  const from = which === 'this' ? thisWeek : addDays(thisWeek, -7);
+  const to = addDays(from, 6);
 
   const tasks = { done: 0, dropped: 0, missed: 0 };
   for (const d of (await readTable(store, DONE_FILE, DONE_COLUMNS)).rows) {

@@ -232,3 +232,8 @@ main { padding-top: 0; }
 .list li progress { width: 70px; }
 .struck { text-decoration: line-through; color: var(--muted); }
 .history-row { cursor: default; }
+.month-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; }
+.month-grid button { padding: 8px 0; }
+.month-grid button.on { background: var(--blue); border-color: var(--blue); color: #fff; }
+button.wide { width: 100%; margin-bottom: 10px; display: flex; gap: 8px; align-items: center; justify-content: center; }
+.box .link.small { font-size: 0.8em; margin-top: 4px; }
