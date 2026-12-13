@@ -5,6 +5,8 @@ import { toLocalDate } from './localDate.js';
 import { readTasks, writeTasks } from './tasks/taskFiles.js';
 import { addDueRecurring, addDueReminders } from './sources.js';
 import { listFeedFiles, topUpFeed } from './feeds/feeds.js';
+import { classify } from './tasks/plan.js';
+import { daysBetween } from './localDate.js';
 
 const naturalOrder = (a, b) => a.localeCompare(b, 'en', { numeric: true });
 
@@ -13,7 +15,7 @@ const naturalOrder = (a, b) => a.localeCompare(b, 'en', { numeric: true });
  * @param {object} rules from loadRules
  * @param {Date} [now]
  * @param {() => number} [random]
- * @returns {Promise<{today: string, added: object[], problems: string[]}>}
+ * @returns {Promise<{today: string, added: object[], paused: object[], problems: string[]}>}
  */
 export async function dailyRun(store, rules, now = new Date(), random = Math.random) {
   const today = toLocalDate(now, rules.day.starts_at);
@@ -29,6 +31,24 @@ export async function dailyRun(store, rules, now = new Date(), random = Math.ran
     added.push(...await topUpFeed(store, rules, name, ctx, problems));
   }
 
-  if (added.length) await writeTasks(store, table);
-  return { today, added, problems: problems.sort(naturalOrder) };
+  const paused = pauseStale(table.rows, today, rules);
+  if (added.length || paused.length || ctx.changed) await writeTasks(store, table);
+  return { today, added, paused, problems: problems.sort(naturalOrder) };
+}
+
+/** Quadrant 4 tasks (not important, not urgent) go quiet after N days. */
+function pauseStale(rows, today, rules) {
+  const days = rules.automatic.pause_not_important_after_days;
+  if (days === 0) return [];
+  const paused = [];
+  for (const t of rows) {
+    if (!['', 'todo'].includes(t.status) || !t.created) continue;
+    let age;
+    try { age = daysBetween(t.created, today); } catch { continue; }
+    if (age >= days && classify(t, today, rules).quadrant === 4) {
+      t.status = 'paused';
+      paused.push(t);
+    }
+  }
+  return paused;
 }

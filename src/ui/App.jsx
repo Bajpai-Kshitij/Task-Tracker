@@ -1,18 +1,27 @@
 import { useState } from 'react';
 import { prefs } from './prefs.js';
 import { PROFILES } from './profileStore.js';
+import { useProfile } from './useProfile.js';
+import { Today } from './screens/Today.jsx';
+import { Matrix } from './screens/Matrix.jsx';
 import { Rules } from './screens/Rules.jsx';
-import { Tasks } from './screens/Tasks.jsx';
 import { Settings } from './screens/Settings.jsx';
 import './app.css';
 
-const TABS = ['Tasks', 'Rules', 'Settings'];
+const TABS = ['Today', 'Matrix', 'Rules', 'Settings'];
 const label = (p) => p[0].toUpperCase() + p.slice(1);
+
+function ProfileScreens({ tab, folder, profile }) {
+  const p = useProfile(folder, profile);
+  if (tab === 'Today') return <Today profile={profile} {...p} />;
+  if (tab === 'Matrix') return <Matrix {...p} />;
+  return <Rules folder={folder} profile={profile} />;
+}
 
 export function App() {
   const [folder, setFolder] = useState(prefs.folder);
   const [profile, setProfile] = useState(prefs.profile);
-  const [tab, setTab] = useState(folder ? 'Tasks' : 'Settings');
+  const [tab, setTab] = useState(folder ? 'Today' : 'Settings');
 
   const chooseProfile = (p) => { prefs.setProfile(p); setProfile(p); };
   const chooseFolder = (f) => { prefs.setFolder(f); setFolder(f); };
@@ -32,11 +41,8 @@ export function App() {
         </nav>
       </header>
       {tab === 'Settings' && <Settings folder={folder} onFolder={chooseFolder} />}
-      {tab === 'Tasks' && (folder
-        ? <Tasks key={profile} folder={folder} profile={profile} />
-        : <p>Choose a folder in Settings first.</p>)}
-      {tab === 'Rules' && (folder
-        ? <Rules key={profile} folder={folder} profile={profile} />
+      {tab !== 'Settings' && (folder
+        ? <ProfileScreens key={`${profile}:${tab}`} tab={tab} folder={folder} profile={profile} />
         : <p>Choose a folder in Settings first.</p>)}
     </main>
   );

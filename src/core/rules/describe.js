@@ -44,7 +44,9 @@ export function describeRules(rules) {
     {
       section: 'Automatic',
       lines: [
-        auto.carry_over_unfinished ? 'Unfinished tasks carry over to the next day.' : 'Unfinished tasks go back to the backlog at the end of the day.',
+        auto.carry_over_unfinished
+          ? 'An unfinished repeating task stays open until you do it.'
+          : 'An unfinished repeating task is recorded as missed when the next one is due.',
         `After ${auto.ask_after_postponed} postpones, you are asked to split, schedule or drop the task.`,
         auto.pause_not_important_after_days > 0
           ? `Tasks that are neither important nor urgent are paused after ${auto.pause_not_important_after_days} days.`

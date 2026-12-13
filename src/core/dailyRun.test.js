@@ -156,3 +156,44 @@ describe('dailyRun: dates, repeat runs and problems', () => {
     expect(titles(await rowsOf(store, 'tasks.csv'))).toEqual(['Twice', 'G']);
   });
 });
+
+describe('dailyRun: automatic rules', () => {
+  const at = (date) => new Date(`${date}T03:30:00Z`);
+
+  it('pauses tasks that are neither important nor urgent after N days', async () => {
+    const store = await storeWith({
+      'tasks.csv': [
+        'id,title,status,important,urgent,due,created',
+        't-aaaaaaaa,Old q4,todo,false,,,2026-11-24',
+        't-bbbbbbbb,New q4,todo,false,,,2026-11-25',
+        't-cccccccc,Old but important,todo,true,,,2026-11-01',
+        't-dddddddd,Old but due soon,todo,false,,2026-12-09,2026-11-01',
+      ].join('\n'),
+    });
+    const { paused } = await run(store);
+    expect(paused.map((t) => t.title)).toEqual(['Old q4']);
+    expect((await rowsOf(store, 'tasks.csv')).map((t) => t.status)).toEqual(['paused', 'todo', 'todo', 'todo']);
+  });
+
+  it('never pauses when pause_not_important_after_days is 0', async () => {
+    const store = await storeWith({ 'tasks.csv': 'id,title,status,important,created\nt-aaaaaaaa,Old,todo,false,2026-01-01\n' });
+    const r = rulesFrom('day:\n  starts_at: "00:00"\nautomatic:\n  pause_not_important_after_days: 0\n');
+    expect((await run(store, r)).paused).toEqual([]);
+  });
+
+  it('keeps an unfinished repeating task open by default', async () => {
+    const store = await storeWith({ 'recurring.csv': 'title,every\nWater plants,1\n' });
+    await run(store);
+    await run(store, rules, at('2026-12-09'));
+    expect((await rowsOf(store, 'tasks.csv')).map((t) => [t.title, t.created])).toEqual([['Water plants', '2026-12-08']]);
+  });
+
+  it('with carry_over_unfinished: false, records the old one as missed when the next is due', async () => {
+    const r = rulesFrom('day:\n  starts_at: "00:00"\nautomatic:\n  carry_over_unfinished: false\n');
+    const store = await storeWith({ 'recurring.csv': 'title,every\nWater plants,1\n' });
+    await run(store, r);
+    await run(store, r, at('2026-12-09'));
+    expect((await rowsOf(store, 'tasks.csv')).map((t) => [t.title, t.created])).toEqual([['Water plants', '2026-12-09']]);
+    expect((await rowsOf(store, 'done.csv')).map((d) => [d.title, d.done, d.outcome])).toEqual([['Water plants', '2026-12-09', 'missed']]);
+  });
+});

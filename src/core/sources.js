@@ -5,7 +5,7 @@
 import { readTable, writeTable } from './store/tables.js';
 import { addDays, daysBetween, weekday } from './localDate.js';
 import { WEEKDAYS } from './rules/rules.js';
-import { makeTask, parseBool, SIZES } from './tasks/taskFiles.js';
+import { appendDone, makeTask, parseBool, SIZES } from './tasks/taskFiles.js';
 
 export const RECURRING_FILE = 'recurring.csv';
 export const REMINDERS_FILE = 'reminders.csv';
@@ -81,7 +81,15 @@ export async function addDueRecurring(store, rules, ctx, problems) {
     const due = (days.length === 0 || days.includes(weekday(today)))
       && (!last || daysBetween(last, today) >= every)
       && (!end || today <= end);
-    if (!due || isOpen(ctx.table, ref)) continue;
+    if (!due) continue;
+    const old = ctx.table.rows.find((t) => t.ref === ref);
+    if (old) {
+      // Still open from an earlier day: keep it, or record it as missed.
+      if (rules.automatic.carry_over_unfinished || old.created >= today) continue;
+      ctx.table.rows.splice(ctx.table.rows.indexOf(old), 1);
+      await appendDone(store, old, today, 'missed');
+      ctx.changed = true;
+    }
     const { important, size } = commonFields(row, rules);
     const task = makeTask({ title, source: 'recurring', ref, important, size }, ctx);
     ctx.table.rows.push(task);

@@ -111,7 +111,7 @@ feeds:
   java.md:   { per_day: 1, days: [Sat, Sun] }
 
 automatic:
-  carry_over_unfinished: true          # yesterday's open tasks stay
+  carry_over_unfinished: true          # repeating task left undone stays open; false = missed when the next is due
   ask_after_postponed: 3               # then: split it / schedule it / drop it
   pause_not_important_after_days: 14   # quadrant 4 tasks go quiet
 

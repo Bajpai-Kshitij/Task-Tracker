@@ -54,8 +54,8 @@ async function readFeed(store, name) {
   return { kind: 'csv', text, items, csv, doneCol, problems };
 }
 
-/** Records an item as done in its feed file. Missing items are skipped. */
-export async function markFeedDone(store, name, key, today) {
+/** Records an item as finished (`value`: a date, or 'skipped'). MD items are ticked. Missing items are ignored. */
+export async function markFeedDone(store, name, key, value) {
   const feed = await readFeed(store, name);
   const item = feed.items.find((i) => i.key === key);
   if (!item) return;
@@ -65,7 +65,7 @@ export async function markFeedDone(store, name, key, today) {
     return;
   }
   const header = feed.csv.header.includes(feed.doneCol) ? feed.csv.header : [...feed.csv.header, feed.doneCol];
-  feed.csv.rows[item.index][feed.doneCol] = today;
+  feed.csv.rows[item.index][feed.doneCol] = value;
   await store.writeText(path, formatCsv(header, feed.csv.rows));
 }
 
