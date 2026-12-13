@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- App icon: the Eisenhower matrix, "Do first" ticked. Source: docs/icon.svg -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="108" android:viewportHeight="108">
+    <path android:fillColor="#FFFFFF" android:pathData="M36,32 H48 A4,4 0 0,1 52,36 V48 A4,4 0 0,1 48,52 H36 A4,4 0 0,1 32,48 V36 A4,4 0 0,1 36,32 Z"/>
+    <path android:fillColor="#FFFFFF" android:fillAlpha="0.6" android:pathData="M60,32 H72 A4,4 0 0,1 76,36 V48 A4,4 0 0,1 72,52 H60 A4,4 0 0,1 56,48 V36 A4,4 0 0,1 60,32 Z"/>
+    <path android:fillColor="#FFFFFF" android:fillAlpha="0.4" android:pathData="M36,56 H48 A4,4 0 0,1 52,60 V72 A4,4 0 0,1 48,76 H36 A4,4 0 0,1 32,72 V60 A4,4 0 0,1 36,56 Z"/>
+    <path android:fillColor="#FFFFFF" android:fillAlpha="0.22" android:pathData="M60,56 H72 A4,4 0 0,1 76,60 V72 A4,4 0 0,1 72,76 H60 A4,4 0 0,1 56,72 V60 A4,4 0 0,1 60,56 Z"/>
+    <path android:strokeColor="#3367D6" android:strokeWidth="3.2" android:strokeLineCap="round"
+        android:strokeLineJoin="round" android:pathData="M36.5,42.5 L40.5,46.5 L47.5,37.5"/>
+</vector>
