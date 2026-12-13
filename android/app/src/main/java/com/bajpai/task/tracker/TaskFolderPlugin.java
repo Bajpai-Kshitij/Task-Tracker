@@ -305,6 +305,32 @@ public class TaskFolderPlugin extends Plugin {
         });
     }
 
+    /** Shares text to another app (e.g. Samsung Notes lets you pick a note or make a new one). */
+    @PluginMethod
+    public void shareText(PluginCall call) {
+        String text = call.getString("text", "");
+        String title = call.getString("title", "");
+        String pkg = call.getString("package");
+        Intent send = new Intent(Intent.ACTION_SEND);
+        send.setType("text/plain");
+        send.putExtra(Intent.EXTRA_TEXT, text);
+        send.putExtra(Intent.EXTRA_SUBJECT, title);
+        send.putExtra(Intent.EXTRA_TITLE, title);
+        Intent launch = send;
+        if (pkg != null && getContext().getPackageManager().getLaunchIntentForPackage(pkg) != null) {
+            send.setPackage(pkg);
+        } else {
+            launch = Intent.createChooser(send, "Send to");
+        }
+        launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        try {
+            getContext().startActivity(launch);
+            call.resolve();
+        } catch (Throwable t) {
+            call.reject("Could not share: " + t.getMessage(), "NO_APP");
+        }
+    }
+
     /** Opens another installed app by package name (e.g. Samsung Notes). */
     @PluginMethod
     public void openApp(PluginCall call) {

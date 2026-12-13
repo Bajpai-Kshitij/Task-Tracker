@@ -65,5 +65,17 @@ export function describeRules(rules) {
       section: 'Week',
       lines: [`Weeks start on ${week.starts_on}. Weekly review on ${week.review_on}.`],
     },
+    {
+      section: 'Notifications',
+      lines: [
+        rules.notifications.habits ? `Habit prompt at ${habits.ask_reasons_at}.` : 'No habit prompt.',
+        rules.notifications.reminders_at ? `Reminders alert at ${rules.notifications.reminders_at} on their day.` : 'Reminders do not alert.',
+        rules.notifications.focus_end ? 'An alert when a focus session ends.' : 'No alert when a focus session ends.',
+      ],
+    },
+    {
+      section: 'Focus',
+      lines: [`Focus sessions last ${rules.focus.default_minutes} minutes unless you pick ${joinAnd(rules.focus.choices.map((m) => `${m}`))} minutes.`],
+    },
   ];
 }

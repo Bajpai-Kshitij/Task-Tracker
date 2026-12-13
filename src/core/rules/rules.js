@@ -21,6 +21,8 @@ export const DEFAULT_RULES = Object.freeze({
     missed_reasons: ['Entertainment', 'Games', 'Scrolling', 'Went out', 'Forgot'],
   },
   week: { starts_on: 'Mon', review_on: 'Mon' },
+  notifications: { habits: true, reminders_at: '09:00', focus_end: true },
+  focus: { default_minutes: 25, choices: [15, 25, 45, 60] },
 });
 
 export const DEFAULT_RULES_YAML = `# rules.yaml: all automatic logic for this profile.
@@ -67,6 +69,15 @@ habits:
 week:
   starts_on: Mon
   review_on: Mon
+
+notifications:
+  habits: true                # evening prompt at habits.ask_reasons_at
+  reminders_at: "09:00"       # when reminders.csv items alert; "" = off
+  focus_end: true             # alert when a focus session ends
+
+focus:
+  default_minutes: 25
+  choices: [15, 25, 45, 60]   # offered when you start a focus session
 `;
 
 // ------------------------------------------------------------------ schema
@@ -100,6 +111,10 @@ const reasons = leaf((v) => {
   return ok ? { value: v.map((r) => r.trim()) } : { error: 'must be a list of words, e.g. [Travelling, Scrolling]' };
 });
 
+const timeOrOff = leaf((v) => (v === '' ? { value: '' } : time.leaf(v)));
+const minutesList = leaf((v) => (Array.isArray(v) && v.length > 0 && v.every((n) => Number.isInteger(n) && n > 0)
+  ? { value: [...v] } : { error: 'must be a list of minutes above 0, e.g. [15, 25, 45]' }));
+
 const FEED = {
   per_day: count, days, revise_after_days: revise, when_finished: oneOf(['stop', 'restart']), important: bool,
 };
@@ -113,6 +128,8 @@ const SCHEMA = {
   automatic: { carry_over_unfinished: bool, ask_after_postponed: positive, pause_not_important_after_days: count },
   habits: { ask_reasons_at: time, excused_reasons: reasons, missed_reasons: reasons },
   week: { starts_on: weekday, review_on: weekday },
+  notifications: { habits: bool, reminders_at: timeOrOff, focus_end: bool },
+  focus: { default_minutes: positive, choices: minutesList },
 };
 
 // ------------------------------------------------------------------ helpers
@@ -129,7 +146,7 @@ function editDistance(a, b) {
 }
 
 /** The line (1-based) of the deepest key along `path` found in the text. */
-function lineOf(lines, path) {
+export function lineOf(lines, path) {
   const stack = [];
   let best = { depth: 0, line: 1 };
   for (let i = 0; i < lines.length; i++) {

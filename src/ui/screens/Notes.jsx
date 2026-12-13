@@ -10,6 +10,8 @@ import { createFolderStore } from '../../native/folderStore.js';
 import { MarkdownView } from '../components/MarkdownView.jsx';
 import { NoteEditor } from '../components/NoteEditor.jsx';
 import { BackIcon, CheckIcon, CloseIcon, EditIcon, FileIcon, FolderIcon, ImportIcon, MoreIcon, NotesIcon, PasteIcon, PdfIcon, PlusIcon, SearchIcon, TableIcon } from '../icons.jsx';
+import { useTitle } from '../title.js';
+import { useToast } from '../useToast.js';
 
 const SAMSUNG_NOTES = 'com.samsung.android.app.notes';
 const parentOf = (p) => (p.includes('/') ? p.slice(0, p.lastIndexOf('/')) : '');
@@ -68,7 +70,8 @@ export function Notes({ folder: root }) {
   const [noteMenu, setNoteMenu] = useState(false);
   const [prompt, setPrompt] = useState(null);
   const [error, setError] = useState('');
-  const [toast, setToast] = useState('');
+  const [toast, setToast] = useToast();
+  const [pathPop, setPathPop] = useState(false);
 
   const reload = useCallback(async () => {
     try { setTree(await listTree(store)); } catch (e) { setError(e.message); }
@@ -102,15 +105,48 @@ export function Notes({ folder: root }) {
     if (await run(() => saveNote(store, open.path, draft))) { setOpen({ ...open, text: draft }); setDraft(null); }
   };
 
+  // Top bar: a short path (tap for the whole path) and the search toggle.
+  const segs = ['Notes', ...(dir ? dir.split('/') : []), ...(open ? [baseName(open.path)] : [])];
+  const short = segs.length > 3 ? [segs[0], '…', segs[segs.length - 1]] : segs;
+  useTitle(
+    <div className="crumb-title">
+      <button className="crumb-btn ellipsis" onClick={() => setPathPop(!pathPop)}>{short.join(' › ')}</button>
+      {!open && (
+        <button className={`icon-btn ${searching ? 'accent' : ''}`} aria-label={searching ? 'Close search' : 'Search'} onClick={toggleSearch}>
+          {searching ? <CloseIcon /> : <SearchIcon />}
+        </button>
+      )}
+    </div>,
+    [dir, open?.path, searching, pathPop],
+  );
+  const pathPopover = pathPop && (
+    <>
+      <div className="scrim show clear" onClick={() => setPathPop(false)} />
+      <div className="path-pop">
+        {segs.map((s, i) => {
+          const isNote = open && i === segs.length - 1;
+          const target = segs.slice(1, i + 1).join('/');
+          return (
+            <button key={i} style={{ paddingLeft: 12 + i * 12 }} disabled={isNote}
+              onClick={() => { setPathPop(false); setOpen(null); setDraft(null); setSearching(false); setDir(i === 0 ? '' : target); }}>
+              {isNote ? <NotesIcon /> : <FolderIcon />}<span>{s}</span>
+            </button>
+          );
+        })}
+      </div>
+    </>
+  );
+
   if (!tree) return error ? <p className="error">{error}</p> : <p className="empty">Loading…</p>;
 
   // ---------------------------------------------------------- one file open
   if (open) {
     return (
       <section className="note-page">
+        {pathPopover}
         <div className="note-bar">
           <button className="icon-btn" aria-label="Back" onClick={async () => { if (draft !== null && draft !== open.text) await saveDraft(); setOpen(null); setDraft(null); }}><BackIcon /></button>
-          <h2 className="grow ellipsis">{baseName(open.path)}</h2>
+          <span className="grow" />
           {draft === null
             ? <button className="icon-btn" aria-label="Edit" onClick={() => setDraft(open.text)}><EditIcon /></button>
             : <button className="icon-btn accent" aria-label="Save" onClick={saveDraft}><CheckIcon /></button>}
@@ -119,6 +155,7 @@ export function Notes({ folder: root }) {
         {noteMenu && (
           <div className="popover">
             <button onClick={() => { setNoteMenu(false); setPrompt({ kind: 'move' }); }}>Rename or move</button>
+            <button onClick={() => { setNoteMenu(false); run(() => TaskFolder.shareText({ title: baseName(open.path), text: open.text, package: SAMSUNG_NOTES })); }}>Send to Samsung Notes</button>
             <button className="danger" onClick={async () => {
               setNoteMenu(false);
               if (window.confirm(`Delete "${baseName(open.path)}"?`) && await run(() => deleteEntry(store, open.path))) setOpen(null);
@@ -148,25 +185,14 @@ export function Notes({ folder: root }) {
 
   // ---------------------------------------------------------- folder view
   const here = findFolder(tree, dir);
-  const crumbs = dir ? dir.split('/') : [];
   const target = `notes${dir ? `/${dir}` : ''}`;
 
   return (
     <section>
-      <div className="notes-head">
-        <div className="crumbs grow">
-          <button className={crumbs.length ? 'link' : 'here'} onClick={() => setDir('')}>Notes</button>
-          {crumbs.map((c, i) => (
-            <span key={i}> / <button className={i === crumbs.length - 1 ? 'here' : 'link'} onClick={() => setDir(crumbs.slice(0, i + 1).join('/'))}>{c}</button></span>
-          ))}
-        </div>
-        <button className={`icon-btn ${searching ? 'accent' : ''}`} aria-label={searching ? 'Close search' : 'Search'} onClick={toggleSearch}>
-          {searching ? <CloseIcon /> : <SearchIcon />}
-        </button>
-      </div>
+      {pathPopover}
       {searching && <input className="search-box" autoFocus placeholder="Search notes" value={query} onChange={(e) => search(e.target.value)} />}
       {error && <p className="banner error">{error}</p>}
-      {toast && <p className="banner" onClick={() => setToast('')}>{toast}</p>}
+      {toast && <p className="banner toast" onClick={() => setToast('')}>{toast}</p>}
 
       {searching ? (
         <ul className="list">

@@ -95,6 +95,8 @@ export async function postponeTask(store, rules, id, date, now = new Date()) {
   });
 }
 
+/** Shows a Later task on Today again. */
+export const bringToToday = (store, id) => withTask(store, id, (task) => { task.show_from = ''; });
 export const pauseTask = (store, id) => withTask(store, id, (task) => { task.status = 'paused'; });
 export const resumeTask = (store, id) => withTask(store, id, (task) => { task.status = 'todo'; });
 

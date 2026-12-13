@@ -43,3 +43,14 @@ describe('planNotifications', () => {
     expect(planNotifications({ profile: 'work', rules, habits: [], reminders: [], now: new Date() })).toEqual([]);
   });
 });
+
+describe('notification settings', () => {
+  const now = new Date('2026-12-14T11:00:00Z');
+  const reminders = [{ title: 'Renew licence', on: '2026-12-16', done: '' }];
+  it('use the reminder time from the rules, and can turn parts off', () => {
+    const r = rulesFrom('notifications:\n  reminders_at: "07:30"\n  habits: false\n');
+    expect(planNotifications({ profile: 'personal', rules: r, habits, reminders, now }).map((n) => [local(n), n.title])).toEqual([['2026-12-16 07:30', 'Reminder']]);
+    const off = rulesFrom('notifications:\n  reminders_at: ""\n  habits: false\n');
+    expect(planNotifications({ profile: 'personal', rules: off, habits, reminders, now })).toEqual([]);
+  });
+});

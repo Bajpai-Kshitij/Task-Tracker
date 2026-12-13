@@ -1,18 +1,20 @@
 // App frame: top bar (menu left, profile right), side menu and profile panel.
-import { AppIcon, CheckIcon, HabitIcon, MenuIcon, NotesIcon, ReviewIcon, RulesIcon, SettingsIcon, TodayIcon } from './icons.jsx';
+import { AppIcon, CheckIcon, HabitIcon, ListIcon, MenuIcon, NotesIcon, ReviewIcon, RulesIcon, SettingsIcon, TodayIcon } from './icons.jsx';
 
 export const PAGES = [
   { key: 'today', label: 'Today', Icon: TodayIcon },
   { key: 'habits', label: 'Habits', Icon: HabitIcon },
+  { key: 'lists', label: 'Lists', Icon: ListIcon },
   { key: 'notes', label: 'Notes', Icon: NotesIcon },
   { key: 'review', label: 'Review', Icon: ReviewIcon },
 ];
 const LABEL = { personal: 'Personal', work: 'Work' };
 
-export function TopBar({ profile, onMenu, onProfile }) {
+export function TopBar({ profile, title, onMenu, onProfile }) {
   return (
     <header className="topbar">
       <button className="icon-btn" aria-label="Menu" onClick={onMenu}><MenuIcon /></button>
+      <div className="topbar-title">{title}</div>
       <button className={`avatar ${profile}`} aria-label="Profiles" onClick={onProfile}>{LABEL[profile][0]}</button>
     </header>
   );

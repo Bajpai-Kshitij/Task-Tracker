@@ -5,15 +5,14 @@ import { logFocus } from '../../core/focus.js';
 import { cancelNotification, scheduleFocusEnd } from '../notifications.js';
 
 const KEY = 'taskTracker.focus';
-export const FOCUS_MINUTES = 25;
 
 export const loadFocus = () => { try { return JSON.parse(localStorage.getItem(KEY)); } catch { return null; } };
 
-export async function startFocus(task, profile) {
+export async function startFocus(task, profile, minutes, alert = true) {
   const startedAt = Date.now();
-  const endAt = startedAt + FOCUS_MINUTES * 60 * 1000;
-  const notifyId = await scheduleFocusEnd(task, endAt).catch(() => null);
-  const session = { task: { id: task.id, title: task.title }, profile, startedAt, endAt, notifyId };
+  const endAt = startedAt + minutes * 60 * 1000;
+  const notifyId = alert ? await scheduleFocusEnd(task, endAt).catch(() => null) : null;
+  const session = { task: { id: task.id, title: task.title }, profile, minutes, startedAt, endAt, notifyId };
   localStorage.setItem(KEY, JSON.stringify(session));
   return session;
 }
@@ -27,7 +26,7 @@ export function FocusTimer({ session, data, onEnd }) {
     if (stopped) await cancelNotification(session.notifyId).catch(() => {});
     const minutes = (Math.min(Date.now(), session.endAt) - session.startedAt) / 60000;
     if (minutes >= 0.5) await logFocus(data.store, data.rules, session.task, minutes);
-    onEnd(stopped ? `Logged ${Math.max(1, Math.round(minutes))} min on "${session.task.title}".` : `Focus done: ${FOCUS_MINUTES} min on "${session.task.title}".`);
+    onEnd(stopped ? `Logged ${Math.max(1, Math.round(minutes))} min on "${session.task.title}".` : `Focus done: ${session.minutes ?? 25} min on "${session.task.title}".`);
   };
 
   const left = Math.max(0, session.endAt - now);

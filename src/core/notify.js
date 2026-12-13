@@ -4,7 +4,6 @@
 import { addDays, toLocalDate } from './localDate.js';
 import { isScheduled } from './habits/stats.js';
 
-const REMINDER_TIME = '09:00';
 
 /** Stable positive 31-bit id from a key (FNV-1a). */
 export function notificationId(key) {
@@ -35,12 +34,12 @@ export function planNotifications({ profile, rules, habits, reminders, now = new
   };
   for (let i = 0; i < days; i++) {
     const date = addDays(today, i);
-    const due = habits.filter((h) => isScheduled(h, date));
+    const due = rules.notifications.habits ? habits.filter((h) => isScheduled(h, date)) : [];
     if (due.length) add(`habits:${date}`, 'Habits', `Mark today: ${due.map((h) => h.name).join(', ')}`, at(date, rules.habits.ask_reasons_at));
-    for (const r of reminders) {
+    for (const r of rules.notifications.reminders_at ? reminders : []) {
       const on = (r.on ?? '').trim();
       if ((r.done ?? '').trim() || !isDate(on) || on !== date) continue;
-      add(`reminder:${r.title}:${date}`, 'Reminder', r.title, at(date, REMINDER_TIME));
+      add(`reminder:${r.title}:${date}`, 'Reminder', r.title, at(date, rules.notifications.reminders_at));
     }
   }
   return out.sort((a, b) => a.at - b.at);

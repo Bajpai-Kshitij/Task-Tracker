@@ -46,7 +46,7 @@ function commonFields(row, rules) {
 
 const splitDays = (cell) => String(cell ?? '').split(/[\s,;]+/).filter(Boolean);
 
-function checkRecurring(row, rules) {
+export function checkRecurring(row, rules) {
   const every = (row.every ?? '').trim();
   if (every !== '' && !/^[1-9]\d*$/.test(every)) return 'every must be a whole number of days';
   const bad = splitDays(row.days).find((d) => !WEEKDAYS.includes(d));
@@ -58,7 +58,7 @@ function checkRecurring(row, rules) {
   return commonFields(row, rules).error;
 }
 
-function checkReminder(row, rules) {
+export function checkReminder(row, rules) {
   const on = (row.on ?? '').trim();
   if (!isDate(on)) return 'on must be a date like 2026-12-31';
   const done = (row.done ?? '').trim();

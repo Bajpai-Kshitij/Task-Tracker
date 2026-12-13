@@ -1,6 +1,6 @@
 // Task actions wired to the core, for TaskRow. `act` comes from useProfile.
 import { completeTask, dropTask } from '../../core/complete.js';
-import { moveToQuadrant, pauseTask, postponeTask, resumeTask, splitTask, updateTask } from '../../core/tasks/actions.js';
+import { bringToToday, moveToQuadrant, pauseTask, postponeTask, resumeTask, splitTask, updateTask } from '../../core/tasks/actions.js';
 
 export function taskActions(act, { onAsk, onNote }) {
   return {
@@ -8,6 +8,7 @@ export function taskActions(act, { onAsk, onNote }) {
     onDrop: (t) => act(({ store, rules }) => dropTask(store, rules, t.id)),
     onPause: (t) => act(({ store }) => pauseTask(store, t.id)),
     onResume: (t) => act(({ store }) => resumeTask(store, t.id)),
+    onToday: (t) => act(({ store }) => bringToToday(store, t.id)),
     onSplit: (t, parts) => act(({ store, rules }) => splitTask(store, rules, t.id, parts)),
     onEdit: (t, edit) => act(({ store }) => updateTask(store, t.id, edit)),
     onMove: async (t, q) => {

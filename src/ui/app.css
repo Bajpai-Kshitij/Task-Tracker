@@ -193,3 +193,42 @@ table.csv th, table.csv td { border: 1px solid var(--line); padding: 6px 10px; f
 /* review */
 .review h3 { margin-top: 18px; }
 .review progress { width: 80px; vertical-align: middle; }
+
+/* top bar title (page name, or the notes path) */
+.topbar { gap: 4px; }
+.topbar-title { flex: 1; min-width: 0; text-align: center; font-weight: 700; font-size: 1.1em; }
+.crumb-title { display: flex; align-items: center; justify-content: center; gap: 2px; min-width: 0; }
+.crumb-btn { border: none; background: none; font-weight: 700; font-size: 1em; padding: 6px 4px; max-width: 70vw; }
+.path-pop { position: fixed; top: calc(max(8px, env(safe-area-inset-top)) + 52px); left: 50%; transform: translateX(-50%); z-index: 36;
+  background: var(--card); border-radius: 16px; box-shadow: 0 8px 32px #0004; padding: 6px; min-width: 220px; max-width: 90vw; display: flex; flex-direction: column; }
+.path-pop button { display: flex; align-items: center; gap: 10px; border: none; background: none; text-align: left; padding: 10px 12px; border-radius: 10px; }
+.path-pop button:disabled { opacity: 1; color: var(--blue); }
+.scrim.clear { background: transparent; }
+main { padding-top: 0; }
+
+/* messages */
+.toast { animation: fadeout 4s forwards; }
+@keyframes fadeout { 0%, 80% { opacity: 1; } 100% { opacity: 0; } }
+.toast-text { color: var(--green); }
+.warn-text { color: var(--orange); }
+
+/* forms */
+.field { display: flex; flex-direction: column; gap: 4px; font-size: 0.85em; color: var(--muted); }
+.field input, .field textarea, .field .sizes { font-size: 1.15em; color: var(--text); }
+.check { display: flex; align-items: center; gap: 10px; padding: 4px 0; flex-wrap: wrap; }
+.check input[type=time] { width: auto; }
+.menu .icon-only { padding: 6px 8px; display: inline-flex; }
+.q-btn { color: var(--q); font-weight: 600; }
+.icon-btn.small { padding: 4px; color: var(--muted); }
+
+/* lists page */
+.tabs { display: flex; gap: 6px; overflow-x: auto; margin-bottom: 12px; }
+.tabs button { border-radius: 20px; padding: 6px 14px; white-space: nowrap; }
+.tabs button.on { background: var(--blue); border-color: var(--blue); color: #fff; }
+.add-row { display: flex; gap: 8px; align-items: center; margin-bottom: 8px; }
+.add-row button { display: inline-flex; padding: 8px; }
+.list li.item-row { flex-wrap: nowrap; cursor: default; }
+.list li.item-row > span { cursor: pointer; }
+.list li progress { width: 70px; }
+.struck { text-decoration: line-through; color: var(--muted); }
+.history-row { cursor: default; }

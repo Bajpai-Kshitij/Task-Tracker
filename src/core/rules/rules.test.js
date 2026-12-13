@@ -170,3 +170,37 @@ describe('describeRules', () => {
     expect(text).toContain('Excused, shown as N/A and not counted: Travelling, Office overwork, Unwell or tired, Home came up.');
   });
 });
+
+describe('notifications and focus settings', () => {
+  it('have defaults and are checked', () => {
+    const { rules } = parseRules('');
+    expect(rules.notifications).toEqual({ habits: true, reminders_at: '09:00', focus_end: true });
+    expect(rules.focus).toEqual({ default_minutes: 25, choices: [15, 25, 45, 60] });
+    expect(errorsOf('focus:\n  default_minutes: 0\n  choices: [10, 0]\n').map((e) => e.message)).toEqual([
+      'focus.default_minutes: must be a whole number 1 or more',
+      'focus.choices: must be a list of minutes above 0, e.g. [15, 25, 45]',
+    ]);
+    expect(parseRules('notifications:\n  reminders_at: ""\n').rules.notifications.reminders_at).toBe('');
+  });
+});
+
+describe('setRuleValue (Settings edits rules.yaml in place)', () => {
+  it('changes one value and keeps the comment', async () => {
+    const { setRuleValue } = await import('./edit.js');
+    const text = 'habits:\n  ask_reasons_at: "22:00"     # one prompt\n  excused_reasons: [A]\n';
+    expect(setRuleValue(text, ['habits', 'ask_reasons_at'], '21:30')).toBe('habits:\n  ask_reasons_at: "21:30"     # one prompt\n  excused_reasons: [A]\n');
+  });
+
+  it('adds a missing key under its section, or a missing section at the end', async () => {
+    const { setRuleValue } = await import('./edit.js');
+    expect(setRuleValue('focus:\n  choices: [10]\n', ['focus', 'default_minutes'], 30)).toBe('focus:\n  default_minutes: 30\n  choices: [10]\n');
+    expect(setRuleValue('day:\n  starts_at: "04:00"\n', ['focus', 'choices'], [10, 20])).toBe('day:\n  starts_at: "04:00"\n\nfocus:\n  choices: [10, 20]\n');
+    expect(setRuleValue('', ['notifications', 'habits'], false)).toBe('notifications:\n  habits: false\n');
+  });
+
+  it('refuses a value the rules would reject, and keys inside { } on one line', async () => {
+    const { setRuleValue } = await import('./edit.js');
+    expect(() => setRuleValue('', ['focus', 'default_minutes'], 0)).toThrow(/1 or more/);
+    expect(() => setRuleValue('day:\n  limit: { big: 1 }\n', ['day', 'limit', 'big'], 2)).toThrow(/by hand/);
+  });
+});

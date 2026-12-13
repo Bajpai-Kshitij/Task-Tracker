@@ -19,7 +19,7 @@ export async function listFeedFiles(store) {
 /**
  * @returns {Promise<{kind: 'csv'|'md', text: string, items: {key, title, done, index}[], csv?: object, problems: string[]}>}
  */
-async function readFeed(store, name) {
+export async function readFeed(store, name) {
   const path = `${FEEDS_DIR}/${name}`;
   const text = (await store.readText(path)) ?? '';
   const problems = [];

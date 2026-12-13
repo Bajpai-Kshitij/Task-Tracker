@@ -8,7 +8,10 @@ Status: agreed design, ready to build.
 | Devices | One phone. No sync engine and no event log. |
 | Storage | **Plain files** (CSV and Markdown) are the source of truth. You can read and edit them by hand. |
 | Profiles | **Personal** and **Work** are fully separate: separate folders, tasks, habits and rules (notes are shared, see below). |
-| Navigation | Top bar: menu (left) → Today (default), Habits, Notes, Review; profile circle (right) → switch profile, Settings, Rules. Today has a List view and a Matrix view (long-press and drag between boxes). |
+| Lists | Menu → Lists: every feed (add, rename, tick, delete items; new lists), reminders, repeating tasks and finished history, editable in the app; renaming keeps the open task in step. |
+| Settings | Notification times (habit prompt, reminders, focus end) and focus minutes/choices are edited in Settings and written into `rules.yaml` in place (`notifications:` and `focus:` sections). |
+| Samsung Notes | Can be opened, and a note can be sent to it (share sheet: pick a note or make a new one). Android offers no way to edit an existing Samsung note from another app. |
+| Navigation | Top bar: menu (left) → Today (default), Habits, Lists, Notes, Review; profile circle (right) → switch profile, Settings, Rules. Today has List, Matrix (long-press and drag between boxes) and All (every task, plus finished history) views. The page title (or notes path) sits in the middle of the top bar. |
 | Feeds | Drop a CSV (or a Markdown checklist) into `feeds/` and it starts feeding the day: the next item appears as soon as the previous one is done. `per_day` = items open at a time. Old-style `name`/`completed` columns work too. |
 | Automation | No user scripts. All automatic logic lives in **one readable file per profile**, `rules.yaml`. |
 | Habits | N/A is marked on **specific days** (an excused skip). Every skip records a **reason**. |

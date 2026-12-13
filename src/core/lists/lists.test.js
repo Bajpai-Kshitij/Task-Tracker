@@ -1,0 +1,95 @@
+process.env.TZ = 'Asia/Kolkata';
+
+import { describe, it, expect } from 'vitest';
+import { readList, saveListRow, deleteListRow, readFeedItems, saveFeedItem, deleteFeedItem, setFeedItemDone, createFeed, readHistory } from './lists.js';
+import { bringToToday } from '../tasks/actions.js';
+import { dailyRun } from '../dailyRun.js';
+import { storeWith, rulesFrom, rowsOf, seqRandom } from '../testing/fixtures.js';
+
+const rules = rulesFrom('day:\n  starts_at: "00:00"\n');
+const NOW = new Date('2026-12-08T03:30:00Z');
+
+describe('reminders and recurring lists', () => {
+  it('reads rows with their index', async () => {
+    const store = await storeWith({ 'reminders.csv': 'title,on\nPay fee,2026-12-20\n' });
+    expect(await readList(store, 'reminders')).toEqual([{ index: 0, row: { title: 'Pay fee', on: '2026-12-20', important: '', done: '' } }]);
+  });
+
+  it('adds and edits rows, validating them first', async () => {
+    const store = await storeWith({});
+    await saveListRow(store, rules, 'reminders', null, { title: 'Renew licence', on: '2026-12-20' });
+    await saveListRow(store, rules, 'reminders', 0, { title: 'Renew licence', on: '2026-12-21', important: 'false' });
+    expect(await store.readText('reminders.csv')).toBe('title,on,important,done\nRenew licence,2026-12-21,false,\n');
+    await expect(saveListRow(store, rules, 'reminders', null, { title: 'x', on: 'soon' })).rejects.toThrow(/date/);
+    await expect(saveListRow(store, rules, 'recurring', null, { title: 'Gym', every: 'often' })).rejects.toThrow(/every/);
+    await saveListRow(store, rules, 'recurring', null, { title: 'Gym', days: 'Mon Thu' });
+    expect((await rowsOf(store, 'recurring.csv'))[0]).toMatchObject({ title: 'Gym', days: 'Mon Thu' });
+  });
+
+  it('renames the open task when a title (its key) changes', async () => {
+    const store = await storeWith({ 'recurring.csv': 'title,every\nWater plants,1\n' });
+    await dailyRun(store, rules, NOW, seqRandom());
+    await saveListRow(store, rules, 'recurring', 0, { title: 'Water the plants', every: '1' });
+    expect((await rowsOf(store, 'tasks.csv')).map((t) => [t.title, t.ref])).toEqual([['Water the plants', 'recurring.csv#Water the plants']]);
+  });
+
+  it('deletes a row', async () => {
+    const store = await storeWith({ 'reminders.csv': 'title,on\nA,2026-12-20\nB,2026-12-21\n' });
+    await deleteListRow(store, 'reminders', 0);
+    expect((await rowsOf(store, 'reminders.csv')).map((r) => r.title)).toEqual(['B']);
+  });
+});
+
+describe('feed items', () => {
+  const files = { 'feeds/study.csv': 'id,title,done\n1,Arrays,2026-12-01\n2,"Trees, graphs",\n', 'feeds/java.md': '# Java\n- [x] Streams\n- [ ] Records\n' };
+
+  it('reads CSV and Markdown feeds the same way', async () => {
+    const store = await storeWith(files);
+    expect(await readFeedItems(store, 'study.csv')).toEqual([
+      { key: '1', title: 'Arrays', done: '2026-12-01' }, { key: '2', title: 'Trees, graphs', done: '' },
+    ]);
+    expect(await readFeedItems(store, 'java.md')).toEqual([{ key: 'Streams', title: 'Streams', done: 'x' }, { key: 'Records', title: 'Records', done: '' }]);
+  });
+
+  it('adds, edits, ticks and deletes items in both kinds', async () => {
+    const store = await storeWith(files);
+    await saveFeedItem(store, 'study.csv', null, 'Heaps');
+    await saveFeedItem(store, 'study.csv', '2', 'Trees and graphs');
+    await setFeedItemDone(store, 'study.csv', '2', '2026-12-08');
+    await deleteFeedItem(store, 'study.csv', '1');
+    expect(await store.readText('feeds/study.csv')).toBe('id,title,done\n2,Trees and graphs,2026-12-08\n3,Heaps,\n');
+
+    await saveFeedItem(store, 'java.md', null, 'Generics');
+    await saveFeedItem(store, 'java.md', 'Records', 'Records & sealed');
+    await setFeedItemDone(store, 'java.md', 'Streams', '');
+    await deleteFeedItem(store, 'java.md', 'Generics');
+    expect(await store.readText('feeds/java.md')).toBe('# Java\n- [ ] Streams\n- [ ] Records & sealed\n');
+  });
+
+  it('keeps the open task in step when an item is renamed', async () => {
+    const store = await storeWith({ 'feeds/s.csv': 'title\nArrays\n' });
+    await dailyRun(store, rules, NOW, seqRandom());
+    await saveFeedItem(store, 's.csv', 'Arrays', 'Arrays and strings');
+    expect((await rowsOf(store, 'tasks.csv')).map((t) => [t.title, t.ref])).toEqual([['Arrays and strings', 's.csv#Arrays and strings']]);
+  });
+
+  it('creates a new feed file', async () => {
+    const store = await storeWith({});
+    expect(await createFeed(store, 'Coding questions')).toBe('Coding questions.csv');
+    expect(await store.readText('feeds/Coding questions.csv')).toBe('id,title,done\n');
+    await expect(createFeed(store, 'Coding questions')).rejects.toThrow(/exists/);
+  });
+});
+
+describe('history and bringing tasks back', () => {
+  it('lists finished tasks newest first', async () => {
+    const store = await storeWith({ 'done.csv': 'id,title,source,ref,created,done,outcome\nt-1,A,manual,,,2026-12-01,done\nt-2,B,manual,,,2026-12-05,dropped\n' });
+    expect((await readHistory(store)).map((d) => [d.title, d.outcome])).toEqual([['B', 'dropped'], ['A', 'done']]);
+  });
+
+  it('brings a Later task back to today', async () => {
+    const store = await storeWith({ 'tasks.csv': 'id,title,status,show_from\nt-aaaaaaaa,Later one,todo,2026-12-20\n' });
+    await bringToToday(store, 't-aaaaaaaa');
+    expect((await rowsOf(store, 'tasks.csv'))[0].show_from).toBe('');
+  });
+});

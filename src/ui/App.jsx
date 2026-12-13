@@ -7,6 +7,8 @@ import { Today } from './screens/Today.jsx';
 import { Habits } from './screens/Habits.jsx';
 import { Notes } from './screens/Notes.jsx';
 import { Review } from './screens/Review.jsx';
+import { Lists } from './screens/Lists.jsx';
+import { TitleContext } from './title.js';
 import { Rules } from './screens/Rules.jsx';
 import { Settings } from './screens/Settings.jsx';
 import { TaskFolder } from '../native/taskFolder.js';
@@ -14,13 +16,14 @@ import { createFolderStore } from '../native/folderStore.js';
 import { migrateProfileNotes } from '../core/notes/notes.js';
 import './app.css';
 
-const TITLES = { today: 'Today', habits: 'Habits', notes: 'Notes', review: 'Review', rules: 'Rules', settings: 'Settings' };
+const TITLES = { today: 'Today', habits: 'Habits', lists: 'Lists', notes: 'Notes', review: 'Review', rules: 'Rules', settings: 'Settings' };
 
 function ProfilePage({ page, folder, profile }) {
   const p = useProfile(folder, profile);
   if (page === 'today') return <Today profile={profile} {...p} />;
   if (page === 'habits') return <Habits {...p} />;
   if (page === 'review') return <Review {...p} />;
+  if (page === 'lists') return <Lists {...p} />;
   return <Rules folder={folder} profile={profile} />;
 }
 
@@ -30,6 +33,7 @@ export function App() {
   const [page, setPage] = useState(folder ? 'today' : 'settings');
   const [drawer, setDrawer] = useState(false);
   const [sheet, setSheet] = useState(false);
+  const [title, setTitle] = useState(null);
 
   // Notes used to live inside each profile; move them to the shared notes/ once.
   useEffect(() => {
@@ -50,14 +54,13 @@ export function App() {
   else body = <ProfilePage key={`${profile}:${page}`} page={page} folder={folder} profile={profile} />;
 
   return (
+    <TitleContext.Provider value={setTitle}>
     <div className="app">
-      <TopBar profile={profile} onMenu={() => setDrawer(true)} onProfile={() => setSheet(true)} />
+      <TopBar profile={profile} title={title ?? TITLES[page]} onMenu={() => setDrawer(true)} onProfile={() => setSheet(true)} />
       <Drawer open={drawer} page={page} profile={profile} onPick={setPage} onClose={() => setDrawer(false)} />
       <ProfileSheet open={sheet} profile={profile} profiles={PROFILES} onSwitch={switchProfile} onPage={setPage} onClose={() => setSheet(false)} />
-      <main>
-        {page !== 'notes' && <h1 className="page-title">{TITLES[page]}{page !== 'settings' && <span className="chip">{profileLabel(profile)}</span>}</h1>}
-        {body}
-      </main>
+      <main>{body}</main>
     </div>
+    </TitleContext.Provider>
   );
 }
