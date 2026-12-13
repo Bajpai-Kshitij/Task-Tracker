@@ -39,6 +39,10 @@ export async function dailyRun(store, rules, now = new Date(), random = Math.ran
   const doneRows = (await readTable(store, DONE_FILE, DONE_COLUMNS).catch(() => ({ rows: [] }))).rows;
   added.push(...await addPracticeTasks(store, rules, ctx, doneRows));
 
+  // Repeating tasks and reminders are due on their day; older ones had no date.
+  for (const t of table.rows) {
+    if (['recurring', 'reminder'].includes(t.source) && !t.due && t.created) { t.due = t.created; ctx.changed = true; }
+  }
   const paused = pauseStale(table.rows, today, rules);
   if (added.length || paused.length || ctx.changed) await writeTasks(store, table);
   return { today, added, paused, problems: problems.sort(naturalOrder), away: null };

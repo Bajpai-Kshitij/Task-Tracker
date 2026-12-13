@@ -246,3 +246,13 @@ describe('dailyRun: monthly, yearly, and due today', () => {
     ]);
   });
 });
+
+describe('dailyRun: older tasks', () => {
+  it('gives open repeating tasks and reminders without a due date the day they were added', async () => {
+    const store = await storeWith({
+      'tasks.csv': 'id,title,status,source,due,created\nt-1,Water plants,todo,recurring,,2026-12-06\nt-2,Pay fee,todo,reminder,,2026-12-07\nt-3,Mine,todo,manual,,2026-12-01\nt-4,Done,todo,recurring,2026-12-08,2026-12-08\n',
+    });
+    await run(store);
+    expect((await rowsOf(store, 'tasks.csv')).map((t) => [t.id, t.due])).toEqual([['t-1', '2026-12-06'], ['t-2', '2026-12-07'], ['t-3', ''], ['t-4', '2026-12-08']]);
+  });
+});
