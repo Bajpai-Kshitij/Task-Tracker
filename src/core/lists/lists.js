@@ -8,6 +8,7 @@ import { DONE_COLUMNS, DONE_FILE, readTasks, writeTasks } from '../tasks/taskFil
 import { checkRecurring, checkReminder, RECURRING_FILE, REMINDERS_FILE } from '../sources.js';
 import { FEEDS_DIR, readFeed } from '../feeds/feeds.js';
 import { removeFeedRule } from '../rules/edit.js';
+import { feedRule, revisionMethod } from '../rules/rules.js';
 
 const KINDS = {
   reminders: { path: REMINDERS_FILE, columns: ['title', 'on', 'important', 'done'], check: checkReminder },
@@ -255,4 +256,43 @@ export async function deleteFeed(store, file, { dryRun = false } = {}) {
   }
   await store.remove(`${FEEDS_DIR}/${file}`);
   return counts;
+}
+
+/**
+ * Open tasks from `file` that its (new) settings would not create now:
+ * feed items beyond per_day (newest go first; all if off Today), revisions
+ * the method no longer makes, and re-solves of another method. Split parts
+ * follow their parent. Returned in tasks.csv order.
+ */
+export function tasksOutOfStep(rows, rules, file) {
+  const prefix = `${file}#`;
+  const rule = feedRule(rules, file);
+  const method = revisionMethod(rules, file);
+  const out = new Set();
+  const open = rows.filter((t) => t.status !== 'done' && (t.ref ?? '').startsWith(prefix));
+
+  const feedTasks = open.filter((t) => t.source === 'feed')
+    .map((t, i) => ({ t, i })).sort((a, b) => (a.t.created ?? '').localeCompare(b.t.created ?? '') || a.i - b.i);
+  feedTasks.slice(rule.per_day).forEach(({ t }) => out.add(t.id));
+
+  for (const t of open) {
+    if (t.source === 'revise') {
+      const round = Number(t.ref.slice(t.ref.lastIndexOf('@') + 1));
+      if (method !== 'spaced' || round > rule.revise_after_days.length) out.add(t.id);
+    } else if (t.source === 'practice') {
+      if (t.ref.startsWith(`${prefix}~mix`) && method !== 'mix') out.add(t.id);
+      if (t.ref.startsWith(`${prefix}~pattern`) && method !== 'pattern') out.add(t.id);
+    }
+  }
+  return rows.filter((t) => out.has(t.id) || (t.parent && out.has(t.parent)));
+}
+
+/** Removes open tasks (and parts of them) without recording them as finished. */
+export async function removeTasks(store, ids) {
+  const gone = new Set(ids);
+  const table = await readTasks(store);
+  const before = table.rows.length;
+  table.rows = table.rows.filter((t) => !gone.has(t.id) && !(t.parent && gone.has(t.parent)));
+  if (table.rows.length !== before) await writeTasks(store, table);
+  return before - table.rows.length;
 }

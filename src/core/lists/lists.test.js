@@ -203,3 +203,40 @@ describe('deleteFeed (whole list)', () => {
     expect(await bare.readText('rules.yaml')).toBeNull();
   });
 });
+
+describe('tasks that no longer fit a list\'s new settings', () => {
+  const rows = [
+    { id: 't-1', title: 'Arrays', status: 'todo', source: 'feed', ref: 'code.csv#Arrays', created: '2026-12-01', show_from: '' },
+    { id: 't-2', title: 'Trees', status: 'todo', source: 'feed', ref: 'code.csv#Trees', created: '2026-12-02', show_from: '' },
+    { id: 't-3', title: 'Revise: Heaps', status: 'todo', source: 'revise', ref: 'code.csv#Heaps@1', created: '2026-12-03', show_from: '' },
+    { id: 't-4', title: 'Revise: Tries', status: 'todo', source: 'revise', ref: 'code.csv#Tries@4', created: '2026-12-03', show_from: '2026-12-20' },
+    { id: 't-5', title: 'Re-solve: Two sum', status: 'todo', source: 'practice', ref: 'code.csv#~mix@2026-12-08', created: '2026-12-08', show_from: '' },
+    { id: 't-6', title: 'Part', status: 'todo', source: 'part', ref: '', parent: 't-2', created: '2026-12-04', show_from: '' },
+    { id: 't-7', title: 'Other list', status: 'todo', source: 'feed', ref: 'study.csv#A', created: '2026-12-01', show_from: '' },
+  ];
+  const ids = (list) => list.map((t) => t.id);
+
+  it('finds feed items when the list is off Today, or beyond the new number at a time (newest first to go)', async () => {
+    const { tasksOutOfStep } = await import('./lists.js');
+    const off = rulesFrom('feeds:\n  code.csv: { per_day: 0, revision: spaced, revise_after_days: [1, 3, 7, 21] }\n');
+    expect(ids(tasksOutOfStep(rows, off, 'code.csv'))).toEqual(['t-1', 't-2', 't-5', 't-6']); // t-5: a mix re-solve, but the method is spaced
+    const one = rulesFrom('feeds:\n  code.csv: { per_day: 1, revision: spaced, revise_after_days: [1, 3, 7, 21] }\n');
+    expect(ids(tasksOutOfStep(rows, one, 'code.csv'))).toEqual(['t-2', 't-5', 't-6']);
+  });
+
+  it('finds revisions and re-solves the new method no longer makes', async () => {
+    const { tasksOutOfStep } = await import('./lists.js');
+    const mix = rulesFrom('feeds:\n  code.csv: { per_day: 2, revision: mix }\n');
+    expect(ids(tasksOutOfStep(rows, mix, 'code.csv'))).toEqual(['t-3', 't-4']);
+    const shorter = rulesFrom('feeds:\n  code.csv: { per_day: 2, revision: spaced, revise_after_days: [1, 3] }\n');
+    expect(ids(tasksOutOfStep(rows, shorter, 'code.csv'))).toEqual(['t-4', 't-5']);
+  });
+
+  it('removes tasks (and their parts) without recording them as finished', async () => {
+    const { removeTasks } = await import('./lists.js');
+    const store = await storeWith({ 'tasks.csv': 'id,title,status,parent\nt-1,A,todo,\nt-2,B,split,\nt-3,B part,todo,t-2\nt-4,C,todo,\n' });
+    expect(await removeTasks(store, ['t-1', 't-2'])).toBe(3);
+    expect((await rowsOf(store, 'tasks.csv')).map((t) => t.id)).toEqual(['t-4']);
+    expect(await store.readText('done.csv')).toBeNull();
+  });
+});

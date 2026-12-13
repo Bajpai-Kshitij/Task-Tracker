@@ -6,12 +6,13 @@
 import { useCallback, useEffect, useState } from 'react';
 import {
   birthdayRows, createFeed, deleteFeed, deleteFeedItem, deleteHistoryRow, deleteListRow, itemsFromNotes, itemsFromTable, itemsFromText,
-  readFeedItems, readHistory, readList, saveFeedItem, saveListRow, setFeedItemDone,
+  readFeedItems, readHistory, readList, removeTasks, saveFeedItem, saveListRow, setFeedItemDone, tasksOutOfStep,
 } from '../../core/lists/lists.js';
 import { readXlsx } from '../../core/lists/xlsx.js';
 import { parseCsv } from '../../core/csv.js';
 import { feedProgress, listFeedFiles } from '../../core/feeds/feeds.js';
-import { DEFAULT_RULES_YAML, feedRule, revisionMethod, RULES_FILE, WEEKDAYS } from '../../core/rules/rules.js';
+import { DEFAULT_RULES_YAML, feedRule, parseRules, revisionMethod, RULES_FILE, WEEKDAYS } from '../../core/rules/rules.js';
+import { readTasks } from '../../core/tasks/taskFiles.js';
 import { listTree, readNote } from '../../core/notes/notes.js';
 import { createFolderStore } from '../../native/folderStore.js';
 import { RevisionPicker, revisionFromRule, revisionSettings } from '../components/RevisionPicker.jsx';
@@ -48,6 +49,29 @@ function ListSettings({ store, file, rules, onSaved, onDeleted, onClose, run }) 
   const rule = feedRule(rules, file);
   const [v, setV] = useState({ onToday: rule.per_day > 0, perDay: String(rule.per_day || 1) });
   const [rev, setRev] = useState(() => revisionFromRule(rule, revisionMethod(rules, file)));
+  const [stale, setStale] = useState(null); // open tasks the new settings would not create
+
+  if (stale) {
+    return (
+      <div className="sheet">
+        <h3>Update Today?</h3>
+        <p>{stale.length} open task{stale.length === 1 ? '' : 's'} from {prettyFeed(file)} no longer match{stale.length === 1 ? 'es' : ''} the new settings:</p>
+        <ul className="list">
+          {stale.map((t) => (
+            <li key={t.id} className="history-row">
+              <span className="grow">{t.title}</span>
+              <span className="muted small">{t.show_from ? `later · ${t.show_from}` : t.status === 'paused' ? 'paused' : 'on Today'}</span>
+            </li>
+          ))}
+        </ul>
+        <p className="muted small">Removing takes them off Today/Later. They are not marked done; list items stay unfinished in the list.</p>
+        <div className="chips end">
+          <button onClick={onSaved}>Keep them</button>
+          <button className="primary" onClick={async () => { if (await run(() => removeTasks(store, stale.map((t) => t.id)))) onSaved(); }}>Remove them</button>
+        </div>
+      </div>
+    );
+  }
   return (
     <div className="sheet">
       <h3>{prettyFeed(file)} settings</h3>
@@ -64,11 +88,14 @@ function ListSettings({ store, file, rules, onSaved, onDeleted, onClose, run }) 
         <span className="grow" />
         <button onClick={onClose}>Cancel</button>
         <button className="primary" onClick={async () => {
-          const ok = await run(() => saveFeedSettings(store, file, {
-            per_day: v.onToday ? Math.max(1, parseInt(v.perDay, 10) || 1) : 0,
-            ...revisionSettings(rev),
-          }));
-          if (ok) onSaved();
+          let found = [];
+          const ok = await run(async () => {
+            await saveFeedSettings(store, file, { per_day: v.onToday ? Math.max(1, parseInt(v.perDay, 10) || 1) : 0, ...revisionSettings(rev) });
+            const { rules: next } = parseRules((await store.readText(RULES_FILE)) ?? '');
+            if (next) found = tasksOutOfStep((await readTasks(store)).rows, next, file);
+          });
+          if (ok && found.length) setStale(found);
+          else if (ok) onSaved();
         }}>Save</button>
       </div>
     </div>
